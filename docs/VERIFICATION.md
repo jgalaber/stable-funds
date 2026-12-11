@@ -6,7 +6,7 @@ La sección «Ejecución observada» registra únicamente lo ejercitado en esta 
 
 | Comprobación | Resultado observado |
 |---|---|
-| `pnpm test` | 179 pruebas aprobadas en 17 archivos; incluye persistencia IndexedDB emulada, abort/rollback y conflictos |
+| `pnpm test` | 180 pruebas aprobadas en 17 archivos; incluye persistencia IndexedDB emulada, abort/rollback, conflictos y validación de `--no-crosscheck` |
 | `pnpm build` | TypeScript y Angular de producción correctos; bundle inicial 507,87 kB, Rendimiento lazy |
 | `pnpm smoke` | Contabilidad SYNTHETIC, idempotencia, rollback, JSON/CSV y CLI correctos |
 | Docker Compose aislado | Solo nginx/web, healthy; imagen final sin Node, sin datos privados |
@@ -22,11 +22,12 @@ La sección «Ejecución observada» registra únicamente lo ejercitado en esta 
 
 | Publicación pública | `jgalaber/stable-funds` es público y GitHub reconoce licencia MIT; Pages habilitado con `build_type=workflow` |
 | GitHub Actions | `Integration` run 48779491134 y `Publish static web` run 48779491114 completados correctamente en `main` |
-| GitHub Pages | `https://jgalaber.github.io/stable-funds/resumen` y `/datos` abren sin login ni errores; GET automático de `/stable-funds/market.json` respondió 404 porque el feed sigue desactivado |
+| GitHub Pages | `https://jgalaber.github.io/stable-funds/resumen` y `/datos` abren sin login ni errores; el feed público responde 200, se importa automáticamente y muestra cierre 10/12/2026 |
+| Feed diario FRED | Variables `MARKET_FEED_ENABLED` y `MARKET_REDISTRIBUTION_APPROVED` activas tras confirmación del titular; 6.524 sesiones reales generadas localmente y run 48785312875 desplegado correctamente |
 
 Las operaciones MANUAL y cambios concurrentes anteriores se hicieron únicamente en el origen nginx temporal de verificación, no en la cartera migrada del origen local. La SQLite original y `.env` se conservaron. La réplica N15 congelada sigue sin constituir una auditoría independiente del motor.
 
-GitHub Pages se desplegó y verificó en navegador; no se activó la publicación diaria del feed por derechos de redistribución. Cuotas y abort se verificaron en la suite con IndexedDB emulada, no provocando falta de disco real. El navegador no ejecuta tareas con la ventana cerrada; no se implementó Service Worker/PWA ni se atribuye al navegador un cron fiable.
+GitHub Pages se desplegó y verificó en navegador con el feed activado tras la confirmación de redistribución del titular. Nasdaq 100 usa FRED como fuente primaria y el contraste Yahoo/FRED queda desactivado y advertido explícitamente; no se relajó su tolerancia. La ejecución inicial 48784526214 con Yahoo fue rechazada por 520 discrepancias y no publicó datos. Cuotas y abort se verificaron en la suite con IndexedDB emulada, no provocando falta de disco real. El navegador no ejecuta tareas con la ventana cerrada; no se implementó Service Worker/PWA ni se atribuye al navegador un cron fiable.
 
 
 ## Gate automatizado del coordinador
