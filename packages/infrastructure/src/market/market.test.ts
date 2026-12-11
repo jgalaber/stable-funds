@@ -5,6 +5,7 @@ import { alignObservations, createDataset, exportDatasetCsv, exportDatasetJson, 
 import { fetchDocument, sha256, type HttpDocument } from './http.js';
 import { crosscheckNdx, downloadMsci, downloadYahoo, parseFred, parseMsci, parseYahoo } from './providers.js';
 import { buildSnapshots } from './snapshots.js';
+import { appendHistoricalDataset } from './historical.js';
 import { FRED_FIXTURE, MSCI_EUR_NET_FIXTURE, YAHOO_NDX_FIXTURE, YAHOO_SPY_FIXTURE } from './fixtures/responses.js';
 
 const asOf = '2026-12-09T12:00:00Z';
@@ -168,6 +169,22 @@ describe('aligned original FX, reconstruction, snapshots and offline imports', (
     expect(() => importDatasetJson(JSON.stringify(corruptedObservation))).toThrow(/hashed raw source/);
     const corruptedRow = structuredClone(dataset); corruptedRow.rows[0].sp500Eur += 1;
     expect(() => importDatasetJson(JSON.stringify(corruptedRow))).toThrow(/reconcile/);
+  });
+  it('appends only new sessions without rewriting historical rows or original responses', () => {
+    const transport = (session: string): MarketDataset => {
+      const yahoo = (symbol: 'SPY' | 'QQQ') => fixtureDocument(JSON.stringify({ chart: { result: [{ meta: { symbol, currency: 'USD' }, timestamp: [Date.parse(`${session}T14:30:00Z`) / 1000], indicators: { quote: [{ close: [110] }], adjclose: [{ adjclose: [100] }] } }] } }), 'YAHOO');
+      const msci = (currency: 'EUR' | 'USD', variant: 'NETR' | 'STRD') => fixtureDocument(JSON.stringify({ msci_index_code: '990100', index_variant_type: variant, ISO_currency_symbol: currency, indexes: { INDEX_LEVELS: [{ calc_date: Number(session.replaceAll('-', '')), level_eod: 100 }] } }), 'MSCI');
+      const fred = fixtureDocument(`observation_date,NASDAQ100\n${session},1000\n`, 'FRED');
+      const documents = [fred, yahoo('SPY'), yahoo('QQQ'), msci('EUR', 'NETR'), msci('EUR', 'STRD'), msci('USD', 'STRD')];
+      const results = [parseFred(fred, asOf), parseYahoo(documents[1]!, 'SPY', asOf), parseYahoo(documents[2]!, 'QQQ', asOf), parseMsci(documents[3]!, 'EUR', 'NETR', asOf), parseMsci(documents[4]!, 'EUR', 'STRD', asOf), parseMsci(documents[5]!, 'USD', 'STRD', asOf)];
+      return createDataset(results.flatMap(result => result.observations), documents.map(document => ({ ...document.provenance, rawBody: document.body })), { asOf }, asOf, ['SYNTHETIC TRANSPORT FIXTURE — not historical observations']);
+    };
+    const previous = transport('2026-12-01'), incremental = transport('2026-12-02');
+    const merged = appendHistoricalDataset(previous, incremental);
+    expect(merged.rows).toEqual([previous.rows[0], incremental.rows[0]]);
+    expect(merged.sources).toEqual([...previous.sources, ...incremental.sources]);
+    expect(importDatasetJson(exportDatasetJson(merged))).toEqual(merged);
+    expect(() => appendHistoricalDataset(merged, incremental)).toThrow(/later sessions/);
   });
   it('round-trips marked synthetic JSON/CSV provenance and rejects unlabelled raw CSV or tampering', () => {
     const data = syntheticDataset(); data.rows[0].source = 'SYNTHETIC_TEST_ONLY,"quoted"';

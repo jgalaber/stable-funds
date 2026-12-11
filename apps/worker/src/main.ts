@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join, extname } from 'node:path';
-import { downloadHistorical, exportDatasetJson, importDatasetJson, importDatasetCsv, validateMarketRows, parseNasdaq15Input, parseNasdaq15Dataset, exportNasdaq15Dataset, NASDAQ15_ARCHIVE_SHA256, type MarketDataset, type Nasdaq15ResearchDataset } from '@stable-funds/infrastructure/market';
+import { downloadHistorical, appendHistoricalDataset, latestCompleteSession, exportDatasetJson, importDatasetJson, importDatasetCsv, validateMarketRows, parseNasdaq15Input, parseNasdaq15Dataset, exportNasdaq15Dataset, NASDAQ15_ARCHIVE_SHA256, type MarketDataset, type Nasdaq15ResearchDataset } from '@stable-funds/infrastructure/market';
 import { DEFAULT_CONFIG, createStrategyConfig, initialState } from '@stable-funds/domain';
 import { replay, compareStrategies, exportBacktestJson, exportBacktestCsv, exportExecutionsCsv, exportComparisonCsv, auditReferences, auditNasdaq15Parity } from '@stable-funds/backtest';
 import type { BacktestStrategy, MarketRow } from '@stable-funds/contracts';
@@ -13,7 +13,7 @@ const help = `Stable Funds — herramientas locales, sin servidor ni base de dat
 pnpm worker help
 pnpm worker download --start YYYY-MM-DD --end YYYY-MM-DD --output data/market.json
   [--ndx-provider YAHOO|FRED] [--ndx-policy REJECT|REPORT] [--no-crosscheck]
-  [--reconstruct-world-pre2001]
+  [--previous data/market-anterior.json] [--reconstruct-world-pre2001]
 pnpm worker n15-import --file paquete.zip|input.csv --output data/n15-research.json
 pnpm worker backtest --file dataset.json|dataset.csv|paquete.zip --strategy STRATEGY --output reports/run
   [--monthly EUR] [--transit 0|2|4|7] [--warmup STRICT|RESEARCH_PERMISSIVE]
@@ -24,6 +24,7 @@ STRATEGY: V3_SIMPLE_75, V3_SMART, V3_NO_FLOWS, V3_N15, CONTROL_50_50,
 Download consulta proveedores reales y escribe MarketDataset con procedencia; no publica nada.
 REJECT es la política NDX por defecto. REPORT y World pre-2001 son investigación, no señales operativas.
 --no-crosscheck exige FRED como fuente NDX primaria y deja constancia de que no hay contraste Yahoo/FRED.
+--previous conserva capturas anteriores y descarga solo sesiones nuevas; exige FRED y --no-crosscheck.
 N15 verifica el hash congelado del CSV (y del ZIP si se proporciona); ZIP requiere unzip.
 Backtest es offline; JSON/CSV de mercado requieren procedencia. Arrays solo para fixtures SYNTHETIC.
 Ni backups personales ni credenciales forman parte de market.json. Publicar exige derechos de redistribución.
@@ -80,6 +81,7 @@ async function main(): Promise<void> {
     strategy: { type: 'string' }, monthly: { type: 'string' }, transit: { type: 'string' }, warmup: { type: 'string' },
     start: { type: 'string' }, end: { type: 'string' }, 'reconstruct-world-pre2001': { type: 'boolean', default: false },
     'ndx-provider': { type: 'string' }, 'ndx-policy': { type: 'string' }, 'no-crosscheck': { type: 'boolean', default: false },
+    previous: { type: 'string' },
   } });
   if (values.help || positionals[0] === 'help' || positionals.length === 0) { console.log(help); return; }
   const command = positionals[0];
@@ -89,17 +91,28 @@ async function main(): Promise<void> {
     if (values['ndx-provider'] && !['YAHOO', 'FRED'].includes(values['ndx-provider'])) throw new Error('--ndx-provider must be YAHOO or FRED');
     if (values['ndx-policy'] && !['REJECT', 'REPORT'].includes(values['ndx-policy'])) throw new Error('--ndx-policy must be REJECT or REPORT');
     if (values['no-crosscheck'] && values['ndx-provider'] !== 'FRED') throw new Error('--no-crosscheck requires --ndx-provider FRED');
+    if (values.previous && (values['ndx-provider'] !== 'FRED' || !values['no-crosscheck'])) throw new Error('--previous requires --ndx-provider FRED --no-crosscheck');
     const output = required(values.output, '--output');
-    const { dataset } = await downloadHistorical({
-      start: required(values.start, '--start'), end: required(values.end, '--end'), asOf: new Date().toISOString(),
-      reconstructWorldPre2001: values['reconstruct-world-pre2001'],
-      ndxProvider: values['ndx-provider'] as 'YAHOO' | 'FRED' | undefined,
-      ndxDiscrepancyPolicy: values['ndx-policy'] as 'REJECT' | 'REPORT' | undefined,
-      crosscheck: !values['no-crosscheck'],
-    });
+    const asOf = new Date().toISOString(), end = required(values.end, '--end');
+    const previous = values.previous ? importDatasetJson(await readFile(values.previous, 'utf8')) : null;
+    let start = required(values.start, '--start');
+    if (previous) start = new Date(Date.parse(`${previous.rows.at(-1)!.session}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const expectedEnd = [end, latestCompleteSession(asOf)].sort()[0]!;
+    let dataset: MarketDataset;
+    if (previous && start > expectedEnd) dataset = previous;
+    else {
+      const incremental = (await downloadHistorical({
+        start, end, asOf,
+        reconstructWorldPre2001: values['reconstruct-world-pre2001'],
+        ndxProvider: values['ndx-provider'] as 'YAHOO' | 'FRED' | undefined,
+        ndxDiscrepancyPolicy: values['ndx-policy'] as 'REJECT' | 'REPORT' | undefined,
+        crosscheck: !values['no-crosscheck'],
+      })).dataset;
+      dataset = previous ? appendHistoricalDataset(previous, incremental) : incremental;
+    }
     await mkdir(dirname(output), { recursive: true });
     await writeFile(output, exportDatasetJson(dataset), { encoding: 'utf8', mode: 0o600 });
-    print({ output, sessions: dataset.rows.length, synthetic: dataset.synthetic, warnings: dataset.warnings, published: false });
+    print({ output, sessions: dataset.rows.length, addedSessions: dataset.rows.length - (previous?.rows.length ?? 0), synthetic: dataset.synthetic, warnings: dataset.warnings, published: false });
     return;
   }
   const { rows, dataset, n15 } = await loadRows(required(values.file, '--file'));

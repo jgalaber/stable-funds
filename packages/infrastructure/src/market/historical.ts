@@ -46,3 +46,18 @@ export async function downloadHistorical(options: HistoricalDownloadOptions): Pr
   if (expected.at(-1) && last !== expected.at(-1)) throw new Error(`Historical data incomplete: last common ${last}, expected ${expected.at(-1)}`);
   return { dataset, rawSources, crosscheck };
 }
+
+/** Append only new sessions; previous observations and raw responses remain the historical authority. */
+export function appendHistoricalDataset(previous: MarketDataset, incremental: MarketDataset): MarketDataset {
+  if (previous.synthetic || incremental.synthetic || previous.ndxCrosscheck || incremental.ndxCrosscheck) throw new Error('Incremental merge requires real datasets without NDX crosscheck metadata');
+  if (previous.reconstruction !== incremental.reconstruction || previous.calendarRevision !== incremental.calendarRevision) throw new Error('Incremental datasets use different reconstruction or calendar');
+  const previousNdx = previous.observations.find(item => item.series === 'NDX_USD');
+  const incrementalNdx = incremental.observations.find(item => item.series === 'NDX_USD');
+  if (!previousNdx || !incrementalNdx || previousNdx.source !== incrementalNdx.source) throw new Error('Incremental NDX provider differs from the previous dataset');
+  const last = previous.rows.at(-1)?.session, first = incremental.rows[0]?.session;
+  if (!last || !first || first <= last) throw new Error('Incremental dataset must contain only later sessions');
+  return createDataset([...previous.observations, ...incremental.observations], [...previous.sources, ...incremental.sources], {
+    asOf: incremental.asOf, reconstructWorldPre2001: previous.reconstruction !== 'NONE',
+  }, incremental.createdAt, [...new Set([...previous.warnings, ...incremental.warnings])]);
+}
+

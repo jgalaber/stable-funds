@@ -52,7 +52,16 @@ jobs:
         run: pnpm --filter @stable-funds/web build --base-href "$BASE_PATH/"
       - name: Generate optional public market artefact from real providers
         if: (github.event_name == 'workflow_dispatch' && inputs.include_market_feed && inputs.redistribution_rights_confirmed) || ((github.event_name == 'schedule' || github.event_name == 'push') && vars.MARKET_FEED_ENABLED == 'true' && vars.MARKET_REDISTRIBUTION_APPROVED == 'true')
-        run: pnpm worker download --start 1998-01-01 --end "$(date -u +%F)" --ndx-provider FRED --no-crosscheck --output apps/web/dist/web/browser/market.json
+        run: |
+          status="$(curl --silent --show-error --output /tmp/stable-funds-previous.json --write-out '%{http_code}' "${{ steps.pages.outputs.base_url }}market.json")"
+          previous=()
+          if [ "$status" = 200 ]; then
+            previous=(--previous /tmp/stable-funds-previous.json)
+          elif [ "$status" != 404 ]; then
+            echo "Cannot read previous market.json: HTTP $status" >&2
+            exit 1
+          fi
+          pnpm worker download --start 1998-01-01 --end "$(date -u +%F)" --ndx-provider FRED --no-crosscheck "${previous[@]}" --output apps/web/dist/web/browser/market.json
       - name: Enable SPA navigation on GitHub Pages
         run: cp apps/web/dist/web/browser/index.html apps/web/dist/web/browser/404.html
       - uses: actions/upload-pages-artifact@v3

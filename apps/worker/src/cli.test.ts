@@ -32,6 +32,10 @@ describe('offline tools command boundary', () => {
     });
     const { stdout } = await execute(process.execPath, ['--import', 'tsx', 'apps/worker/src/main.ts', '--help']);
     expect(stdout).toContain('--no-crosscheck exige FRED');
+    expect(stdout).toContain('--previous conserva capturas anteriores');
+    await expect(execute(process.execPath, ['--import', 'tsx', 'apps/worker/src/main.ts', 'download', '--start', '2026-12-09', '--end', '2026-12-10', '--output', '/tmp/unused-market.json', '--previous', '/tmp/unused-previous.json'])).rejects.toMatchObject({
+      code: 1, stderr: expect.stringContaining('--previous requires --ndx-provider FRED --no-crosscheck'),
+    });
   });
 
   it('rejects bare real rows and unverified frozen archives before producing reports', async () => {
