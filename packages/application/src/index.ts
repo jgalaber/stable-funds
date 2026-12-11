@@ -1,4 +1,4 @@
-import { ASSETS, type AllocationDto, type ContributionPreviewDto, type CorePolicy, type DataStatus, type GuidanceDto, type GuidedConfirmationInput, type GuidedConfirmationResult, type LedgerInput, type MarketRow, type NavPoint, type Page, type PerformanceDto, type PlanDto, type Portfolio, type PortfolioConfigInput, type PositionsCents, type SignalDto, type SummaryDto, type WeightsBps, type StrategyEngine } from '@stable-funds/contracts';
+import { ASSETS, type AllocationDto, type ContributionPreviewDto, type CorePolicy, type DataStatus, type GuidanceDto, type GuidedConfirmationInput, type GuidedConfirmationResult, type LedgerEditInput, type LedgerInput, type MarketRow, type NavPoint, type Page, type PerformanceDto, type PlanDto, type Portfolio, type PortfolioConfigInput, type PositionsCents, type SignalDto, type SummaryDto, type WeightsBps, type StrategyEngine } from '@stable-funds/contracts';
 import { DEFAULT_CONFIG, createStrategyConfig, isNasdaq15Config, allocateCents, calculateContribution, buildTransferPlan, calculateMetrics, decide, initialState, buildGuidance, sha256 } from '@stable-funds/domain';
 import { replay as simulate, configHash } from '@stable-funds/backtest';
 import type { ConfigurationRevision, DatasetAudit, LedgerRecord, Repository, StoredRun, StoredSnapshot } from '@stable-funds/contracts/repository';
@@ -271,6 +271,41 @@ export class PortfolioService {
     const confirmedRequests = new Set(events.filter(event => event.type === 'TRANSFER_CONFIRMED').map(event => event.relatedEvent));
     return events.map(event => event.type === 'TRANSFER_REQUESTED' && confirmedRequests.has(event.id)
       ? {...event,status:'CONFIRMED'} : event);
+  }
+  updateLedgerEvent(id: string, eventId: string, input: LedgerEditInput): {id:string} {
+    if (!input || typeof input.effectiveAt !== 'string') throw new ApplicationError('INVALID_DATE','Expected a real ISO date YYYY-MM-DD');
+    date(input.effectiveAt); money(input.amountCents);
+    if (input.effectiveAt > this.now().toISOString().slice(0,10)) throw new ApplicationError('FUTURE_CONFIRMATION','A manual confirmation cannot be future dated');
+    return this.repository.transaction(() => {
+      const portfolio = this.portfolio(id);
+      if (portfolio.mode !== 'MANUAL') throw new ApplicationError('MANUAL_ONLY','Ledger editing is available only in MANUAL mode',409);
+      const events = this.repository.ledger(id), current = events.find(event => event.id === eventId);
+      if (!current) throw new ApplicationError('EVENT_NOT_FOUND',`Ledger event ${eventId} not found`,404);
+      if (current.type !== 'VALUATION' && input.amountCents === 0) throw new ApplicationError('INVALID_AMOUNT','Contributions and transfers require a positive integer amount');
+      const updated = events.map(event => event.id === eventId ? {...event,effectiveAt:input.effectiveAt,amountCents:input.amountCents} : event);
+      this.validateLedgerHistory(updated);
+      this.repository.replaceLedger(id,updated);
+      return {id:current.id};
+    });
+  }
+  private validateLedgerHistory(events: readonly LedgerRecord[]): void {
+    const ordered = [...events].sort((a,b) => a.effectiveAt.localeCompare(b.effectiveAt));
+    const requests = new Map<string,LedgerRecord>(), confirmed = new Set<string>(), balances = emptyPositions();
+    for (const event of ordered) {
+      money(event.amountCents);
+      if (event.type !== 'VALUATION' && event.amountCents === 0) throw new ApplicationError('INVALID_AMOUNT','Contributions and transfers require a positive integer amount');
+      if (event.type === 'TRANSFER_REQUESTED') requests.set(event.id,event);
+      if (event.type === 'TRANSFER_CONFIRMED') {
+        const requested = event.relatedEvent ? requests.get(event.relatedEvent) : undefined;
+        if (!requested || requested.from !== event.from || requested.to && requested.to !== event.to || requested.effectiveAt > event.effectiveAt || confirmed.has(event.relatedEvent!)) throw new ApplicationError('INVALID_CONFIRMATION','Requested transfer missing, incompatible, posterior, or already confirmed',409);
+        confirmed.add(event.relatedEvent!);
+      }
+      if (event.status === 'PENDING') continue;
+      if (event.type === 'CONTRIBUTION') balances.CASH += event.amountCents;
+      if (event.type === 'VALUATION' && event.asset) balances[event.asset] = event.amountCents;
+      if (event.type === 'TRANSFER_CONFIRMED' && event.from && event.to) { balances[event.from] -= event.amountCents; balances[event.to] += event.amountCents; }
+      if (!ASSETS.every(asset => Number.isSafeInteger(balances[asset]) && balances[asset] >= 0) || !Number.isSafeInteger(Object.values(balances).reduce((a,b) => a+b,0))) throw new ApplicationError('INVALID_BALANCE','Ledger would create an unsafe or negative balance',409);
+    }
   }
   private manualPosition(id: string, effectiveAt?: string): {positions:PositionsCents|null;balances:PositionsCents;asOf:string|null;contributed:number|null;pending:boolean;transit:number} {
     const events = this.repository.ledger(id).filter(event => !effectiveAt || event.effectiveAt <= effectiveAt), positions = emptyPositions();

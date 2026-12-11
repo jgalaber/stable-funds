@@ -3,7 +3,7 @@ import { PortfolioService } from '@stable-funds/application';
 import { LocalRepository } from '@stable-funds/infrastructure/local';
 import { restoreLocalBackup } from './local.js';
 import { createSyntheticMarketRows } from '@stable-funds/fixtures';
-import type { StoredRun } from '@stable-funds/contracts/repository';
+import type { LedgerRecord, StoredRun } from '@stable-funds/contracts/repository';
 function setup(Repository = LocalRepository) {
   const repository = new Repository();
   const service = new PortfolioService(repository,{now:() => new Date('2026-12-09T23:59:59Z')});
@@ -188,5 +188,77 @@ describe('Local portfolio lifecycle',() => {
     const weights = service.allocations('manual').currentWeights!;
     expect(Object.values(weights).reduce((a,b) => a+b,0)).toBe(10000);
     expect(weights).toEqual({WORLD:3334,SP500:3333,NASDAQ:3333,CASH:0});
+  });
+});
+
+describe('Manual ledger editing',() => {
+  function transferBook(service: PortfolioService) {
+    service.createPortfolio({id:'manual',name:'Editable manual book',mode:'MANUAL'});
+    const contribution = service.recordLedgerEvent('manual',{idempotencyKey:'capital',type:'CONTRIBUTION',effectiveAt:'2026-12-01',amountCents:100000});
+    const request = service.recordLedgerEvent('manual',{idempotencyKey:'request',type:'TRANSFER_REQUESTED',effectiveAt:'2026-12-02',amountCents:40000,from:'CASH',to:'WORLD'});
+    const confirmation = service.recordLedgerEvent('manual',{idempotencyKey:'confirmation',type:'TRANSFER_CONFIRMED',effectiveAt:'2026-12-03',amountCents:24000,from:'CASH',to:'WORLD',relatedEvent:request.id,isin:'IE00B4L5Y983',units:'2.500000000000000001'});
+    return {contribution,request,confirmation};
+  }
+  const immutable = (event: LedgerRecord) => {
+    const {effectiveAt,amountCents,...rest} = event;
+    return rest;
+  };
+  it('edits contribution and transfer date and amount, recalculates balances and preserves links and keys',() => {
+    const {service,repository} = setup(), ids = transferBook(service), before = repository.ledger('manual');
+    expect(service.updateLedgerEvent('manual',ids.contribution.id,{effectiveAt:'2026-11-30',amountCents:120000})).toEqual({id:ids.contribution.id});
+    expect(service.updateLedgerEvent('manual',ids.confirmation.id,{effectiveAt:'2026-12-02',amountCents:30000})).toEqual({id:ids.confirmation.id});
+    const after = repository.ledger('manual');
+    expect(immutable(after.find(event => event.id === ids.contribution.id)!)).toEqual(immutable(before.find(event => event.id === ids.contribution.id)!));
+    expect(immutable(after.find(event => event.id === ids.confirmation.id)!)).toEqual(immutable(before.find(event => event.id === ids.confirmation.id)!));
+    expect(after.find(event => event.id === ids.request.id)).toEqual(before.find(event => event.id === ids.request.id));
+    expect(after.find(event => event.id === ids.confirmation.id)).toMatchObject({effectiveAt:'2026-12-02',amountCents:30000,relatedEvent:ids.request.id,idempotencyKey:'confirmation',isin:'IE00B4L5Y983',units:'2.500000000000000001'});
+    expect(service.summary('manual').contributedCents).toBe(120000);
+    expect(service.allocations('manual').positions).toEqual({WORLD:30000,SP500:0,NASDAQ:0,CASH:90000});
+  });
+  it('rejects moving a request after its confirmation and rolls back the complete book',() => {
+    const {service,repository} = setup(), ids = transferBook(service), before = repository.ledger('manual');
+    expect(() => service.updateLedgerEvent('manual',ids.request.id,{effectiveAt:'2026-12-04',amountCents:40000})).toThrow('Requested transfer');
+    expect(repository.ledger('manual')).toEqual(before);
+  });
+  it('rejects an edit that makes a later source balance insufficient and rolls back',() => {
+    const {service,repository} = setup(), ids = transferBook(service), before = repository.ledger('manual');
+    expect(() => service.updateLedgerEvent('manual',ids.contribution.id,{effectiveAt:'2026-12-01',amountCents:20000})).toThrow('negative balance');
+    expect(repository.ledger('manual')).toEqual(before);
+  });
+  it('accepts a zero valuation',() => {
+    const {service} = setup();
+    service.createPortfolio({id:'manual',name:'Zero valuation',mode:'MANUAL'});
+    const valuation = service.recordLedgerEvent('manual',{idempotencyKey:'valuation',type:'VALUATION',asset:'WORLD',effectiveAt:'2026-12-01',amountCents:10000});
+    service.updateLedgerEvent('manual',valuation.id,{effectiveAt:'2026-12-02',amountCents:0});
+    expect(service.allocations('manual')).toMatchObject({positions:{WORLD:0,SP500:0,NASDAQ:0,CASH:0},valuationAsOf:'2026-12-02'});
+  });
+  it('rejects PAPER, missing and future edits without changing the original',() => {
+    const {service,repository} = setup();
+    service.createPortfolio({id:'paper',name:'Paper',mode:'PAPER'});
+    service.createPortfolio({id:'manual',name:'Manual',mode:'MANUAL'});
+    const contribution = service.recordLedgerEvent('manual',{idempotencyKey:'capital',type:'CONTRIBUTION',effectiveAt:'2026-12-01',amountCents:10000});
+    const before = repository.ledger('manual');
+    expect(() => service.updateLedgerEvent('paper','missing',{effectiveAt:'2026-12-01',amountCents:10000})).toThrow('MANUAL mode');
+    expect(() => service.updateLedgerEvent('manual','missing',{effectiveAt:'2026-12-01',amountCents:10000})).toThrow('not found');
+    expect(() => service.updateLedgerEvent('manual',contribution.id,{effectiveAt:'2026-12-10',amountCents:10000})).toThrow('future dated');
+    expect(() => service.updateLedgerEvent('manual',contribution.id,{effectiveAt:'2026-12-01',amountCents:0})).toThrow('positive integer');
+    expect(repository.ledger('manual')).toEqual(before);
+  });
+  it('round-trips edited facts through backup validation and restore',() => {
+    const {service,repository} = setup(), ids = transferBook(service);
+    service.updateLedgerEvent('manual',ids.contribution.id,{effectiveAt:'2026-11-30',amountCents:120000});
+    service.updateLedgerEvent('manual',ids.confirmation.id,{effectiveAt:'2026-12-02',amountCents:30000});
+    const restored = restoreLocalBackup(repository.exportBackup(),{now:() => new Date('2026-12-09T23:59:59Z')});
+    expect(restored.ledger('manual')).toEqual(repository.ledger('manual'));
+    expect(new PortfolioService(restored).allocations('manual').positions).toEqual(service.allocations('manual').positions);
+  });
+  it('restores the original book when persistence fails after replacement',() => {
+    class InterruptedRepository extends LocalRepository {
+      override replaceLedger(id: string, events: readonly LedgerRecord[]): void { super.replaceLedger(id,events); throw new Error('injected ledger interruption'); }
+    }
+    const {service,repository} = setup(InterruptedRepository), ids = transferBook(service), before = repository.ledger('manual');
+    expect(() => service.updateLedgerEvent('manual',ids.contribution.id,{effectiveAt:'2026-11-30',amountCents:120000})).toThrow('injected ledger interruption');
+    expect(repository.ledger('manual')).toEqual(before);
+    expect(service.summary('manual').contributedCents).toBe(100000);
   });
 });

@@ -53,6 +53,7 @@ El CSV incluye ID/nombre/modo de cartera, tipo/fecha, activo/origen/destino, imp
 
 - Alta conserva identidad/hash y revisiones. Configuración inicial no ingresa dinero MANUAL ni inventa un precio PAPER.
 - MANUAL registra contribución, valoración y solicitud/confirmación de traspaso. Idempotencia evita duplicar hechos; la guía no confirma ejecución.
+- `updateLedgerEvent(id, eventId, { effectiveAt, amountCents })` corrige sólo fecha/importe de un hecho MANUAL existente. Conserva identidad, tipo, activos, idempotencia y vínculos. Reordena y revalida cronológicamente todo el libro, enlaces solicitud/confirmación y saldos no negativos; una violación revierte el cambio. No admite fechas futuras ni edición PAPER.
 - `confirmGuidedSteps(id, { effectiveAt })` registra una guía MANUAL `INITIAL_INVESTMENT`, `DCA` o `REBALANCE` ya realizada. Usa los importes calculados por `guidance(id)`, crea el aporte aplicable y los pares solicitud/confirmación vinculados en una única transacción, con claves deterministas. Rechaza fecha futura o anterior a `executionNotBefore`, PAPER, pendientes y guías no ejecutables; un fallo no deja movimientos parciales. Devuelve `{ kind, recordedEvents }`. La confirmación declara hechos del usuario; no prueba ni ejecuta operaciones bancarias.
 - PAPER comparte `backtest.replay`, no un motor específico de Angular.
 - `PORTFOLIO` representa simulación PAPER desde apertura; MANUAL no tiene NAV personal fabricado. `RESEARCH` simula historia de mercado con configuración actual, claramente separada de hechos personales.

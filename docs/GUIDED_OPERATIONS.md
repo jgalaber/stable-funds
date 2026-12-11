@@ -31,6 +31,8 @@ Para inversión inicial sin ingreso previo y DCA registra primero la aportación
 
 La fecha debe estar entre `executionNotBefore` y el día actual. `PENDING`, `WAIT`, `DATA_UNAVAILABLE` y PAPER no ofrecen esta confirmación. Toda la secuencia comparte transacción y claves idempotentes: un saldo insuficiente, fecha inválida o cualquier otro error revierte el lote completo. El libro manual sigue siendo necesario para confirmaciones parciales, importes reales distintos de la estimación y valoraciones externas.
 
+Después puede corregirse la fecha efectiva o el importe de cada hecho desde Movimientos. Esta edición no vuelve a imponer `executionNotBefore`: describe lo que finalmente ocurrió, no una nueva propuesta del motor. Mantiene ids, claves, tipos, activos y vínculos; revalida toda la secuencia temporal y los saldos antes de persistir. Una solicitud no puede quedar posterior a su confirmación ni un traspaso puede dejar el origen negativo.
+
 ## Día cero y modos
 
 `dayZero` separa `plannedSession/plannedCapitalCents` de `recordedSession/recordedCapitalCents`, y de `initialInvestmentConfirmed/investmentSession/investedAmountCents`. No volver a publicar una firma reducida que omita estos últimos campos.

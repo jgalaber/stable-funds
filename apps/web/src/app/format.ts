@@ -2,6 +2,7 @@ import { Pipe, type PipeTransform } from '@angular/core';
 import type { Asset, BacktestStrategy, CorePolicy } from '@stable-funds/contracts';
 const numberFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
 const euroFormat = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
+const euroInputFormat = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
 const percentFormat = new Intl.NumberFormat('es-ES', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 });
 @Pipe({ name: 'money', standalone: true })
 export class MoneyPipe implements PipeTransform {
@@ -29,6 +30,7 @@ export const corePolicyNames: Record<CorePolicy, string> = { AUTO: 'Automático 
 export const strategyNames: Record<BacktestStrategy, string> = {
   V3_SIMPLE_75: 'V3 · Aportación 75/25', V3_SMART: 'V3 · DCA inteligente', V3_NO_FLOWS: 'V3 · Sin aportaciones', V3_N15: 'V3 + Nasdaq 15 % · Investigación', CONTROL_50_50: 'Control 50/50 + MM200', WORLD_BH: 'World · Buy & hold', SP500_BH: 'S&P 500 · Buy & hold', NASDAQ_BH: 'Nasdaq · Buy & hold',
 };
+export function euroInput(value: number): string { return euroInputFormat.format(value / 100); }
 export function cents(value: string | number): number | null {
   const normalized = String(value).trim().replace(',', '.');
   if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return null;

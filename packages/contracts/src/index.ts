@@ -117,6 +117,7 @@ export interface GuidanceDto {
 }
 export interface GuidedConfirmationInput { effectiveAt: string }
 export interface GuidedConfirmationResult { kind: 'INITIAL_INVESTMENT' | 'REBALANCE' | 'DCA'; recordedEvents: number }
+export interface LedgerEditInput { effectiveAt: string; amountCents: number }
 export interface LedgerInput {
   idempotencyKey: string; type: 'CONTRIBUTION' | 'VALUATION' | 'TRANSFER_REQUESTED' | 'TRANSFER_CONFIRMED';
   effectiveAt: string; asset?: Asset; amountCents: number; from?: Asset; to?: Asset;

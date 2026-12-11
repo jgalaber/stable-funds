@@ -92,6 +92,11 @@ export class LocalRepository implements Repository {
     if (this.state.personal.ledger.some(item => item.id === event.id || item.portfolioId === event.portfolioId && item.idempotencyKey === event.idempotencyKey)) throw new Error('Duplicate ledger event');
     this.state = { ...this.state, personal: freeze({ ...this.state.personal, ledger: [...this.state.personal.ledger, own(event)] }) };
   }
+  replaceLedger(id: string, events: readonly LedgerRecord[]): void {
+    this.writable();
+    const personal = this.state.personal;
+    this.state = { ...this.state, personal: freeze({ ...personal, ledger: [...personal.ledger.filter(event => event.portfolioId !== id), ...own([...events])] }) };
+  }
   commitRun(id: string, run: StoredRun, replace: boolean): void {
     const previous = replace ? EMPTY_DERIVED : this.derived(id);
     const result = run.result;

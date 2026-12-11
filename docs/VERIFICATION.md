@@ -6,9 +6,10 @@ La sección «Ejecución observada» registra únicamente lo ejercitado en esta 
 
 | Comprobación | Resultado observado |
 |---|---|
-| `pnpm test` | 190 pruebas aprobadas en 17 archivos; incluye persistencia IndexedDB emulada, abort/rollback, conflictos, feed incremental y confirmaciones guiadas atómicas |
+| `pnpm test` | 197 pruebas aprobadas en 17 archivos; incluye persistencia IndexedDB emulada, abort/rollback, conflictos, feed incremental, confirmaciones guiadas y edición cronológica del libro |
+| Edición posterior en navegador | Rechazó confirmación anterior a su solicitud sin modificar datos; actualizó aporte a 4.900 EUR y traspaso vinculado a 1.800 EUR con fecha 10/12/2026, conservó IDs/enlaces y superó recarga y restauración JSON |
 | Confirmación guiada en navegador | Alta MANUAL con 5.000 EUR; la acción registró una aportación y dos pares solicitud/confirmación de 1.875 EUR, dejó 1.250 EUR en monetario, persistió tras recarga y restauración JSON, y ocultó la siguiente acción hasta 04/01/2027 |
-| `pnpm build` | TypeScript y Angular de producción correctos; bundle inicial 517,70 kB, Rendimiento lazy |
+| `pnpm build` | TypeScript y Angular de producción correctos; bundle inicial 525,84 kB, Rendimiento lazy |
 | `pnpm smoke` | Contabilidad SYNTHETIC, idempotencia, rollback, JSON/CSV y CLI correctos |
 | Docker Compose aislado | Solo nginx/web, healthy; imagen final sin Node, sin datos privados |
 | HTTP nginx | `/health` 200; `/api/v1/portfolios`, `/market.json` ausente, `/data/browser-backup.json` y `/.env` 404 |

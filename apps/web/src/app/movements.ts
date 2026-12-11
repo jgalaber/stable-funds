@@ -1,14 +1,16 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { Asset, LedgerInput } from '@stable-funds/contracts';
-import { PortfolioStore } from './store';
-import { MoneyPipe, DayPipe, assets, assetNames, cents } from './format';
+import type { LedgerRecord } from '@stable-funds/contracts/repository';
+import { PortfolioStore, type Problem } from './store';
+import { MoneyPipe, DayPipe, assets, assetNames, cents, euroInput } from './format';
 import { ResourceStateComponent } from './resource-state';
+import { ConfirmDialogComponent } from './confirm-dialog';
 @Component({
   selector: 'app-movements', standalone: true,
-  imports: [FormsModule, RouterLink, MoneyPipe, DayPipe, ResourceStateComponent],
+  imports: [FormsModule, RouterLink, MoneyPipe, DayPipe, ResourceStateComponent, ConfirmDialogComponent],
   template: `
     <header class="page-heading"><div><p class="eyebrow">LIBRO DE OPERACIONES</p><h1>Movimientos</h1><p>Aportaciones, valoraciones y traspasos con trazabilidad.</p></div></header>
     @if (store.portfolio()?.mode === 'PAPER') { <div class="notice info"><strong>Cartera PAPER · Operativa virtual</strong><p>El motor local registra las operaciones simuladas al abrir y actualizar. No puede confirmar aquí una ejecución real ni alterar el libro virtual como si fuera una cuenta bancaria.</p></div> }
@@ -39,22 +41,42 @@ import { ResourceStateComponent } from './resource-state';
         </form>
       </section>
     }
-    <section class="panel"><div class="section-heading"><h2>Historial del libro</h2><span class="badge">{{ store.portfolio()?.mode }}</span></div>
+    <section class="panel"><div class="section-heading"><h2 id="ledger-history-title" tabindex="-1">Historial del libro</h2><span class="badge">{{ store.portfolio()?.mode }}</span></div>
       <app-resource-state [loading]="store.ledger().loading" [error]="store.ledger().error" />
       @if (store.ledger().data; as ledger) {
         <div class="table-scroll" tabindex="0" role="region" aria-label="Historial de movimientos"><table><caption class="sr-only">Libro auditable con solicitudes y confirmaciones</caption><thead><tr><th scope="col">Fecha</th><th scope="col">Movimiento</th><th scope="col">Activo / Origen</th><th scope="col">Destino</th><th scope="col" class="numeric">Importe / Saldo</th><th scope="col">Estado</th><th scope="col">Detalle</th></tr></thead><tbody>
-          @for (event of visibleLedger(); track event.id) { <tr><th scope="row">{{ event.effectiveAt | day }}</th><td>{{ typeNames[event.type] }}</td><td>{{ event.asset ? names[event.asset] : event.from ? names[event.from] : 'No disponible' }}</td><td>{{ event.to ? names[event.to] : 'No aplica' }}</td><td class="numeric">{{ event.amountCents | money }}</td><td><span class="badge" [class.warning-badge]="event.status === 'PENDING'">{{ event.status === 'PENDING' ? 'Pendiente' : (store.portfolio()?.mode === 'PAPER' ? 'Simulado' : 'Registrado') }}</span></td><td class="audit-cell"><details><summary>Ver registro</summary><dl><dt>ID</dt><dd class="break-anywhere">{{ event.id }}</dd><dt>ISIN</dt><dd>{{ event.isin || 'No registrado' }}</dd><dt>Unidades</dt><dd>{{ event.units || 'No registradas' }}</dd><dt>Solicitud vinculada</dt><dd class="break-anywhere">{{ event.relatedEvent || 'No aplica' }}</dd><dt>Idempotencia</dt><dd class="break-anywhere">{{ event.idempotencyKey }}</dd><dt>Configuración</dt><dd class="break-anywhere">{{ event.configHash }}</dd></dl></details></td></tr> }
+          @for (event of visibleLedger(); track event.id) { <tr><th scope="row">{{ event.effectiveAt | day }}</th><td>{{ typeNames[event.type] }}</td><td>{{ event.asset ? names[event.asset] : event.from ? names[event.from] : 'No disponible' }}</td><td>{{ event.to ? names[event.to] : 'No aplica' }}</td><td class="numeric">{{ event.amountCents | money }}</td><td><span class="badge" [class.warning-badge]="event.status === 'PENDING'">{{ event.status === 'PENDING' ? 'Pendiente' : (store.portfolio()?.mode === 'PAPER' ? 'Simulado' : 'Registrado') }}</span></td><td class="audit-cell"><details><summary>Ver registro</summary><dl><dt>ID</dt><dd class="break-anywhere">{{ event.id }}</dd><dt>ISIN</dt><dd>{{ event.isin || 'No registrado' }}</dd><dt>Unidades</dt><dd>{{ event.units || 'No registradas' }}</dd><dt>Solicitud vinculada</dt><dd class="break-anywhere">{{ event.relatedEvent || 'No aplica' }}</dd><dt>Idempotencia</dt><dd class="break-anywhere">{{ event.idempotencyKey }}</dd><dt>Configuración</dt><dd class="break-anywhere">{{ event.configHash }}</dd></dl>@if (store.portfolio()?.mode === 'MANUAL') { <button type="button" class="secondary full ledger-edit-trigger" [id]="'ledger-edit-' + event.id" (click)="openEdit(event)" [disabled]="store.busy()">Editar fecha e importe</button> }</details></td></tr> }
         </tbody></table></div>
         @if (ledger.length === 0) { <div class="empty"><h3>No hay movimientos registrados</h3><p>El historial aparecerá cuando registre un hecho en este navegador. El capital planificado no es un ingreso.</p></div> }
         <div class="pagination"><p>{{ ledger.length }} movimientos · Página {{ page() + 1 }}</p><div><button type="button" class="secondary" (click)="page.set(page() - 1)" [disabled]="page() === 0">Anterior</button><button type="button" class="secondary" (click)="page.set(page() + 1)" [disabled]="(page() + 1) * 10 >= ledger.length">Siguiente</button></div></div>
       }
     </section>
+    <app-confirm-dialog #editDialog title="Editar fecha e importe" body="Corrija únicamente los datos del hecho real. El tipo, los activos, ISIN, unidades, identificadores y vínculos permanecen invariables. Al guardar, el libro completo se reordena y revalida cronológicamente; después se recalculan saldos y análisis. Si la corrección es incompatible, no se aplicará." confirmLabel="Guardar fecha e importe" [busy]="store.busy()" [error]="editError()" (confirmed)="submitEdit()" (closed)="clearEdit()">
+      @if (editingEvent(); as event) {
+        <dl class="facts-grid ledger-edit-summary">
+          <div><dt>Movimiento</dt><dd>{{ typeNames[event.type] }}</dd></div>
+          <div><dt>Activo / origen</dt><dd>{{ event.asset ? names[event.asset] : event.from ? names[event.from] : 'No disponible' }}</dd></div>
+          <div><dt>Destino</dt><dd>{{ event.to ? names[event.to] : 'No aplica' }}</dd></div>
+        </dl>
+        @if (event.relatedEvent) { <p class="hint break-anywhere">Solicitud vinculada, sin cambios: {{ event.relatedEvent }}</p> }
+        <div class="form-grid ledger-edit-fields">
+          <div class="field full-field"><label for="ledger-edit-date">Fecha en que se realizó</label><input id="ledger-edit-date" type="date" [ngModel]="editEffectiveAt()" (ngModelChange)="changeEditDate($event)" [max]="today()" required [disabled]="store.busy()" aria-describedby="ledger-edit-date-help"><small id="ledger-edit-date-help">Fecha real, no futura. Puede afectar al orden de solicitudes y confirmaciones.</small></div>
+          <div class="field full-field"><label for="ledger-edit-amount">{{ event.type === 'VALUATION' ? 'Saldo valorado (EUR)' : 'Importe (EUR)' }}</label><input id="ledger-edit-amount" type="text" inputmode="decimal" autocomplete="off" [ngModel]="editAmount()" (ngModelChange)="changeEditAmount($event)" required [disabled]="store.busy()" aria-describedby="ledger-edit-amount-help"><small id="ledger-edit-amount-help">Euros, hasta dos decimales. Ejemplo: 150,00.</small></div>
+        </div>
+      }
+    </app-confirm-dialog>
   `,
 })
 export class MovementsComponent {
   readonly store = inject(PortfolioStore); readonly assets = assets; readonly names = assetNames;
   readonly typeNames = { CONTRIBUTION: 'Aportación', VALUATION: 'Valoración', TRANSFER_REQUESTED: 'Traspaso solicitado', TRANSFER_CONFIRMED: 'Traspaso confirmado' };
   readonly page = signal(0); readonly formError = signal('');
+  readonly editingEvent = signal<LedgerRecord | null>(null);
+  readonly editEffectiveAt = signal('');
+  readonly editAmount = signal('');
+  readonly editError = signal<Problem | null>(null);
+  readonly today = signal(this.madridToday());
+  private readonly editDialog = viewChild.required<ConfirmDialogComponent>('editDialog');
   readonly pendingRequests = computed(() => (this.store.ledger().data ?? []).filter(e => e.type === 'TRANSFER_REQUESTED' && e.status === 'PENDING'));
   readonly visibleLedger = computed(() => [...(this.store.ledger().data ?? [])].sort((a, b) => b.effectiveAt.localeCompare(a.effectiveAt)).slice(this.page() * 10, (this.page() + 1) * 10));
   type: LedgerInput['type'] = 'CONTRIBUTION';
@@ -70,6 +92,52 @@ export class MovementsComponent {
   }
   private reset(): void { this.amount = ''; this.isin = ''; this.units = ''; this.relatedEvent = ''; this.idempotencyKey = crypto.randomUUID(); this.formError.set(''); }
   changeType(type: LedgerInput['type']): void { this.type = type; this.reset(); }
+  openEdit(event: LedgerRecord): void {
+    if (this.store.busy() || this.store.portfolio()?.mode !== 'MANUAL') return;
+    this.today.set(this.madridToday());
+    this.editingEvent.set(event);
+    this.editEffectiveAt.set(event.effectiveAt);
+    this.editAmount.set(euroInput(event.amountCents));
+    this.editError.set(null);
+    this.store.mutationError.set('');
+    this.editDialog().open();
+  }
+  changeEditDate(value: string): void { this.editEffectiveAt.set(value); this.editError.set(null); }
+  changeEditAmount(value: string): void { this.editAmount.set(value); this.editError.set(null); }
+  clearEdit(): void { this.editingEvent.set(null); this.editError.set(null); }
+  async submitEdit(): Promise<void> {
+    if (this.store.busy()) return;
+    const event = this.editingEvent();
+    if (!event || this.store.portfolio()?.mode !== 'MANUAL') return;
+    const effectiveAt = this.editEffectiveAt();
+    const amount = this.editAmount();
+    if (!effectiveAt || !amount.trim()) {
+      this.editError.set({ title: 'Complete los campos obligatorios', message: 'Indique la fecha efectiva y el importe en EUR.' });
+      return;
+    }
+    if (!this.isCalendarDay(effectiveAt)) {
+      this.editError.set({ title: 'La fecha efectiva no es válida', message: 'Seleccione una fecha real del calendario.' });
+      return;
+    }
+    const today = this.madridToday();
+    this.today.set(today);
+    if (effectiveAt > today) {
+      this.editError.set({ title: 'La fecha efectiva no puede ser futura', message: `Seleccione hoy (${today}) o una fecha anterior.` });
+      return;
+    }
+    const amountCents = cents(amount);
+    if (amountCents === null || (event.type !== 'VALUATION' && amountCents <= 0)) {
+      this.editError.set({ title: 'El importe no es válido', message: 'Introduzca EUR con hasta dos decimales; debe ser mayor que cero, salvo una valoración, que puede ser cero.' });
+      return;
+    }
+    this.editError.set(null);
+    if (await this.store.updateLedgerEvent(event.id, { effectiveAt, amountCents })) {
+      this.editDialog().close();
+      setTimeout(() => (document.getElementById(`ledger-edit-${event.id}`) ?? document.getElementById('ledger-history-title'))?.focus());
+    } else {
+      this.editError.set({ title: 'No se ha actualizado el movimiento', message: this.store.mutationError() || 'Espere a que termine la operación actual y vuelva a intentarlo.' });
+    }
+  }
   chooseRequest(id: string): void {
     this.relatedEvent = id;
     const request = this.pendingRequests().find(e => e.id === id);
@@ -77,6 +145,14 @@ export class MovementsComponent {
     if (request.from) this.from = request.from;
     if (request.to) this.to = request.to;
     this.amount = (request.amountCents / 100).toFixed(2);
+  }
+  private madridToday(): string {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date());
+  }
+  private isCalendarDay(value: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
   }
   async submit(): Promise<void> {
     this.formError.set('');

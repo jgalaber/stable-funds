@@ -35,6 +35,7 @@ export interface Repository {
   savePlan(id: string, plan: PlanDto, configHash: string, sourceRevision: string): void;
   ledger(id: string): LedgerRecord[];
   saveLedger(event: LedgerRecord): void;
+  replaceLedger(id: string, events: readonly LedgerRecord[]): void;
   commitRun(id: string, run: StoredRun, replace: boolean): void;
   result(id: string): BacktestResult | null;
   saveJob(job: {id: string; portfolioId?: string; session?: string; status: 'SUCCESS' | 'FAILED'; error: string | null; at: string}): void;

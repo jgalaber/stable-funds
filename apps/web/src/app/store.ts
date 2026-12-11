@@ -1,7 +1,7 @@
 import { Injectable, computed, signal, type WritableSignal } from '@angular/core';
 import { BrowserWorkspace } from '@stable-funds/application/browser';
 import type { PortfolioService } from '@stable-funds/application';
-import type { AllocationDto, ContributionPreviewDto, CorePolicy, CreatePortfolioInput, StrategyEngine, DataStatus, GuidanceDto, GuidedConfirmationResult, LedgerInput, Page, PerformanceDto, PlanDto, Portfolio, SignalDto, SummaryDto } from '@stable-funds/contracts';
+import type { AllocationDto, ContributionPreviewDto, CorePolicy, CreatePortfolioInput, StrategyEngine, DataStatus, GuidanceDto, GuidedConfirmationResult, LedgerEditInput, LedgerInput, Page, PerformanceDto, PlanDto, Portfolio, SignalDto, SummaryDto } from '@stable-funds/contracts';
 import type { LedgerRecord } from '@stable-funds/contracts/repository';
 
 export interface Resource<T> { data: T | null; loading: boolean; error: string | null }
@@ -101,6 +101,10 @@ export class PortfolioStore {
   recordEvent(event: LedgerInput): Promise<boolean> {
     const id = this.selectedId();
     return this.commit(workspace => workspace.mutate(service => service.recordLedgerEvent(id, event)), 'Movimiento guardado en este navegador. El libro y los saldos se han actualizado.');
+  }
+  updateLedgerEvent(eventId: string, input: LedgerEditInput): Promise<boolean> {
+    const id = this.selectedId();
+    return this.commit(workspace => workspace.mutate(service => service.updateLedgerEvent(id, eventId, input)), 'Fecha e importe actualizados. El libro completo y los saldos se han revalidado; los análisis se han recalculado.');
   }
   async confirmGuidedSteps(effectiveAt: string): Promise<GuidedConfirmationResult | null> {
     if (this.busy()) {
