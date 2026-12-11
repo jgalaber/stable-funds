@@ -1,16 +1,17 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { filter, map } from 'rxjs';
-import { PortfolioStore } from './store';
+import { PortfolioStore, type Problem } from './store';
 import { DayPipe } from './format';
 import { ResourceStateComponent } from './resource-state';
 import { PortfolioCreateComponent } from './portfolio-create';
+import { ConfirmDialogComponent } from './confirm-dialog';
 
 @Component({
   selector: 'app-root', standalone: true,
-  imports: [FormsModule, RouterLink, RouterLinkActive, RouterOutlet, DayPipe, ResourceStateComponent, PortfolioCreateComponent],
+  imports: [FormsModule, RouterLink, RouterLinkActive, RouterOutlet, DayPipe, ResourceStateComponent, PortfolioCreateComponent, ConfirmDialogComponent],
   template: `
     <a class="skip-link" href="#contenido">Saltar al contenido</a>
     @if (store.startup() !== 'ready') {
@@ -50,7 +51,15 @@ import { PortfolioCreateComponent } from './portfolio-create';
           <main id="contenido" class="main-content" tabindex="-1" [attr.aria-busy]="store.busy()">
             <app-resource-state [loading]="store.portfolios().loading" [error]="store.portfolios().error" />
             @if (store.notice()) { <p class="notice success" role="status">{{ store.notice() }}</p> }
-            @if (store.mutationError()) { <div class="notice danger" role="alert"><p>{{ store.mutationError() }}</p><button type="button" class="secondary" (click)="store.reload()" [disabled]="store.busy()">Recargar datos locales</button><p class="hint">Si otra pestaña ha cambiado el libro, recargue antes de reintentar. No cambie la clave de un movimiento al reintentar el mismo hecho.</p></div> }
+            @if (store.marketReview()) {
+              <div class="notice warning" role="alert">
+                <strong>La actualización requiere revisar una nueva revisión del histórico.</strong>
+                <p>{{ store.mutationError() }}</p>
+                <button type="button" class="secondary" (click)="openMarketReview()" [disabled]="store.busy()">Revisar nueva revisión de mercado</button>
+              </div>
+            } @else if (store.mutationError()) {
+              <div class="notice danger" role="alert"><p>{{ store.mutationError() }}</p><button type="button" class="secondary" (click)="store.reload()" [disabled]="store.busy()">Recargar datos locales</button><p class="hint">Si otra pestaña ha cambiado el libro, recargue antes de reintentar. No cambie la clave de un movimiento al reintentar el mismo hecho.</p></div>
+            }
             @if (showCreate() || (!isData() && store.portfolios().data?.length === 0)) { <app-portfolio-create (created)="showCreate.set(false)" /> }
             @if (!isData()) {
               @if (store.portfolio(); as portfolio) {
@@ -75,6 +84,9 @@ import { PortfolioCreateComponent } from './portfolio-create';
           @for (item of navigation; track item.path) { <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page"><span aria-hidden="true">{{ item.icon }}</span>{{ item.label }}</a> }
         </nav>
       </div>
+      <app-confirm-dialog #marketReviewDialog title="¿Aceptar la nueva revisión de mercado?" body="Esta acción sustituirá todo el mercado actual y su procedencia por la nueva revisión. Las señales y los backtests se recalcularán con ese histórico. Sus carteras, configuraciones y movimientos del libro se conservarán exactamente." confirmLabel="Reemplazar mercado y recalcular" cancelLabel="Mantener mercado actual" [danger]="true" [busy]="store.busy()" [error]="marketReviewError()" (confirmed)="confirmMarketReview()" (closed)="clearMarketReview()">
+        <p>Última sesión de la nueva revisión: <strong>{{ store.marketReview()?.lastSession | day }}</strong></p>
+      </app-confirm-dialog>
     }
   `,
 })
@@ -82,6 +94,8 @@ export class AppComponent {
   readonly store = inject(PortfolioStore);
   private readonly router = inject(Router);
   readonly showCreate = signal(false);
+  readonly marketReviewError = signal<Problem | null>(null);
+  private readonly marketReviewDialog = viewChild.required<ConfirmDialogComponent>('marketReviewDialog');
   readonly isData = toSignal(this.router.events.pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd), map(event => /^\/datos([?#]|$)/.test(event.urlAfterRedirects))), { initialValue: /^\/datos([?#]|$)/.test(this.router.url) });
   readonly navigation = [
     { path: '/resumen', label: 'Resumen', icon: '◫' }, { path: '/movimientos', label: 'Movimientos', icon: '↔' },
@@ -91,4 +105,18 @@ export class AppComponent {
   readonly statusLabels = { CURRENT: 'Datos actualizados', STALE: 'Datos retrasados', UNAVAILABLE: 'Datos no disponibles', SYNTHETIC: 'SYNTHETIC · Datos de demostración' };
   constructor() { void this.store.initialize(); }
   toggleCreate(): void { this.showCreate.set(!this.showCreate()); }
+  openMarketReview(): void {
+    if (!this.store.marketReview() || this.store.busy()) return;
+    this.marketReviewError.set(null);
+    this.marketReviewDialog().open();
+  }
+  async confirmMarketReview(): Promise<void> {
+    this.marketReviewError.set(null);
+    if (await this.store.acceptMarketReview()) this.marketReviewDialog().close();
+    else this.marketReviewError.set({ title: 'No se ha reemplazado el mercado', message: this.store.mutationError() || 'Espere a que termine la operación actual y vuelva a intentarlo.' });
+  }
+  clearMarketReview(): void {
+    this.marketReviewError.set(null);
+    this.store.dismissMarketReview();
+  }
 }

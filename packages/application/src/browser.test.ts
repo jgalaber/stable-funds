@@ -126,6 +126,61 @@ describe('durable browser workspace', () => {
     expect(contents(workspace)).toEqual(protectedMarket);
   });
 
+  it('explicitly replaces overlapping prices and audits while preserving personal inputs and rebuilding derived state', async () => {
+    const workspace = await BrowserWorkspace.open();
+    await workspace.importMarket(JSON.stringify(dataset()));
+    await personal(workspace);
+    await workspace.mutate(service => service.createPortfolio({ id: 'paper', name: 'Paper fixture', mode: 'PAPER', synthetic: true, startSession: '2018-01-02' }));
+    const before = contents(workspace), previousSummary = workspace.service.summary('paper');
+    const replacement = dataset(); replacement.rows[0]!.worldEur += 1; replacement.rows.at(-1)!.ndxCloseUsd += 1;
+    await workspace.replaceMarket(JSON.stringify(replacement));
+    const after = contents(workspace);
+    expect(after.portfolios).toEqual(before.portfolios);
+    expect(after.configurations).toEqual(before.configurations);
+    expect(after.ledger).toEqual(before.ledger);
+    expect(after.market.rows).toEqual(replacement.rows);
+    expect(after.market.audits).toHaveLength(1);
+    expect(after.market.audits[0]!.payload).toEqual(replacement);
+    expect(after.market.audits[0]!.id).not.toBe(before.market.audits[0]!.id);
+    const summary = workspace.service.summary('paper');
+    expect(summary).not.toEqual(previousSummary);
+    expect(summary.snapshot?.ndxCloseUsd).toBe(replacement.rows.at(-1)!.ndxCloseUsd);
+    const reopened = await BrowserWorkspace.open();
+    expect(contents(reopened)).toEqual(after);
+    const reopenedSummary = reopened.service.summary('paper');
+    expect({ ...reopenedSummary, dataStatus: { ...reopenedSummary.dataStatus, lastJob: null } }).toEqual({ ...summary, dataStatus: { ...summary.dataStatus, lastJob: null } });
+  });
+
+  it('rejects invalid, research-only or synthetic-mismatched replacements without changing durable inputs', async () => {
+    const workspace = await BrowserWorkspace.open();
+    await workspace.importMarket(JSON.stringify(dataset()));
+    await personal(workspace);
+    await workspace.mutate(service => service.createPortfolio({ id: 'real', name: 'Real fixture', mode: 'PAPER', synthetic: false, startSession: '2018-01-02' }));
+    const before = contents(workspace);
+    const invalid = dataset(3); invalid.rows = [];
+    await expect(workspace.replaceMarket(JSON.stringify(invalid))).rejects.toThrow();
+    await expect(workspace.replaceMarket(JSON.stringify({ schemaVersion: 'V3_N15_RESEARCH_V1', rows: dataset(3).rows }))).rejects.toMatchObject({ code: 'RESEARCH_ONLY_DATA' });
+    const mismatched = dataset(3); mismatched.rows[0]!.worldEur += 1;
+    await expect(workspace.replaceMarket(JSON.stringify(mismatched))).rejects.toMatchObject({ code: 'MIXED_DATA' });
+    expect(contents(workspace)).toEqual(before);
+    expect(contents(await BrowserWorkspace.open())).toEqual(before);
+  });
+
+  it('rolls back an explicit market replacement when persistence fails', async () => {
+    const workspace = await BrowserWorkspace.open();
+    await workspace.importMarket(JSON.stringify(dataset()));
+    await personal(workspace);
+    const before = contents(workspace), replacement = dataset(76);
+    replacement.rows[0]!.worldEur += 1;
+    const put = IDBObjectStore.prototype.put;
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+      const request = put.apply(this, args); if (this.name === 'market') request.onsuccess = () => this.transaction.abort(); return request;
+    });
+    await expect(workspace.replaceMarket(JSON.stringify(replacement))).rejects.toThrow();
+    expect(contents(workspace)).toEqual(before);
+    expect(contents(await BrowserWorkspace.open())).toEqual(before);
+  });
+
   it('accepts standard provenance CSV, keeps matching overlap and rejects a rebased or frozen N15 market atomically', async () => {
     const workspace = await BrowserWorkspace.open(); await personal(workspace);
     await workspace.importMarket(exportDatasetCsv(dataset(2)));

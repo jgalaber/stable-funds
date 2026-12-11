@@ -12,6 +12,7 @@ Export `@stable-funds/application/browser`:
 | `readonly service: PortfolioService` | Fachada sincrónica compartida; lecturas sin IO |
 | `mutate(work)` | Trabajo sincrónico serializado; persistencia durable antes de éxito, rollback de memoria si falla |
 | `importMarket(text)` | Valida JSON/CSV de MarketDataset con procedencia y reconstruye carteras elegibles; no sustituye dinero personal |
+| `replaceMarket(text)` | Sustituye mercado y auditorías tras confirmación del usuario cuando hay una revisión histórica; conserva exactamente carteras, configuraciones y libro, y reconstruye los análisis. Rechaza mezcla sintética/real y persiste atómicamente |
 | `exportJson()` | JSON canónico versionado de inputs autoritativos |
 | `importJson(text)` | Valida completamente y reemplaza atómicamente el espacio local; UI confirma antes de llamar |
 | `exportCsv()` | Libro de todas las carteras, escapado para CSV y fórmulas de hoja de cálculo; no restaurable |

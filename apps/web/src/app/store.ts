@@ -1,4 +1,4 @@
-import { Injectable, computed, signal, type WritableSignal } from '@angular/core';
+import { Injectable, computed, signal, type Signal, type WritableSignal } from '@angular/core';
 import { BrowserWorkspace } from '@stable-funds/application/browser';
 import type { PortfolioService } from '@stable-funds/application';
 import type { AllocationDto, ContributionPreviewDto, CorePolicy, CreatePortfolioInput, StrategyEngine, DataStatus, GuidanceDto, GuidedConfirmationResult, LedgerEditInput, LedgerInput, Page, PerformanceDto, PlanDto, Portfolio, SignalDto, SummaryDto } from '@stable-funds/contracts';
@@ -8,6 +8,14 @@ export interface Resource<T> { data: T | null; loading: boolean; error: string |
 export interface Problem { title: string; message: string }
 const empty = <T>(): Resource<T> => ({ data: null, loading: false, error: null });
 export const errorMessage = (error: unknown): string => error instanceof Error ? error.message : 'No se ha podido completar la operación local. Vuelva a intentarlo.';
+const marketLastSession = (text: string): string | null => {
+  try {
+    const dataset: unknown = JSON.parse(text);
+    if (!dataset || typeof dataset !== 'object' || !('rows' in dataset) || !Array.isArray(dataset.rows)) return null;
+    const row: unknown = dataset.rows.at(-1);
+    return row !== null && typeof row === 'object' && 'session' in row && typeof row.session === 'string' ? row.session : null;
+  } catch { return null; }
+};
 
 @Injectable({ providedIn: 'root' })
 export class PortfolioStore {
@@ -29,6 +37,8 @@ export class PortfolioStore {
   readonly busy = signal(false);
   readonly notice = signal('');
   readonly mutationError = signal('');
+  private readonly marketReviewState = signal<{ text: string; lastSession: string | null } | null>(null);
+  readonly marketReview: Signal<{ text: string; lastSession: string | null } | null> = this.marketReviewState.asReadonly();
   readonly start = signal('');
   readonly end = signal('');
   readonly performanceScope = signal<'PORTFOLIO' | 'RESEARCH'>('PORTFOLIO');
@@ -123,10 +133,10 @@ export class PortfolioStore {
     } finally { this.busy.set(false); }
   }
   importMarket(text: string): Promise<boolean> {
-    return this.commit(workspace => workspace.importMarket(text), 'Mercado guardado y análisis recalculado localmente. Su libro personal no se ha sustituido.');
+    return this.commit(workspace => workspace.importMarket(text), 'Mercado guardado y análisis recalculado localmente. Su libro personal no se ha sustituido.', true);
   }
   importJson(text: string): Promise<boolean> {
-    return this.commit(workspace => workspace.importJson(text), 'Copia JSON restaurada y guardada en este navegador. Los análisis se han reconstruido localmente.');
+    return this.commit(workspace => workspace.importJson(text), 'Copia JSON restaurada y guardada en este navegador. Los análisis se han reconstruido localmente.', true);
   }
   reload(): Promise<boolean> {
     return this.commit(workspace => workspace.reload(), 'Datos locales recargados. Revise el libro antes de reintentar un registro pendiente.');
@@ -138,8 +148,23 @@ export class PortfolioStore {
       catch { throw new Error('No se ha podido descargar market.json. Se conservan el mercado y el libro anteriores. Compruebe la conexión o importe un archivo de mercado en Datos.'); }
       if (response.status === 404) throw new Error('Este alojamiento no publica el feed opcional market.json (404). Se conservan los datos anteriores; no se inventan precios ni señales. Puede importar un archivo de mercado en Datos.');
       if (!response.ok) throw new Error(`No se ha actualizado el mercado: market.json respondió ${response.status}. Se conservan los datos anteriores.`);
-      await workspace.importMarket(await response.text());
-    }, 'Mercado actualizado desde market.json y análisis recalculado en este navegador.');
+      const text = await response.text();
+      try { await workspace.importMarket(text); }
+      catch (error) {
+        if (error === null || typeof error !== 'object' || !('code' in error) || error.code !== 'ADJUSTMENT_REBASE_REQUIRED') throw error;
+        this.marketReviewState.set({ text, lastSession: marketLastSession(text) });
+        throw new Error('market.json contiene precios o ajustes distintos en el histórico solapado. No se ha actualizado el mercado ni se han modificado las carteras. Revise la nueva revisión para aceptar explícitamente el reemplazo o mantener el mercado actual.');
+      }
+    }, 'Mercado actualizado desde market.json y análisis recalculado en este navegador.', true);
+  }
+  acceptMarketReview(): Promise<boolean> {
+    const review = this.marketReview();
+    if (!review) return Promise.resolve(false);
+    return this.commit(workspace => workspace.replaceMarket(review.text), 'Nueva revisión de mercado aceptada. Mercado y procedencia reemplazados; señales y backtests recalculados. Sus carteras, configuraciones y movimientos se han conservado.', true);
+  }
+  dismissMarketReview(): void {
+    this.marketReviewState.set(null);
+    this.mutationError.set('');
   }
   exportJson(): string { return this.requireWorkspace().exportJson(); }
   exportCsv(): string { return this.requireWorkspace().exportCsv(); }
@@ -157,12 +182,13 @@ export class PortfolioStore {
     this.summary.set(empty()); this.allocations.set(empty()); this.contribution.set(empty()); this.guidance.set(empty());
     this.plans.set(empty()); this.signals.set(empty()); this.performance.set(empty()); this.ledger.set(empty());
   }
-  private async commit(work: (workspace: BrowserWorkspace) => Promise<unknown>, notice: string): Promise<boolean> {
+  private async commit(work: (workspace: BrowserWorkspace) => Promise<unknown>, notice: string, clearMarketReview = false): Promise<boolean> {
     if (this.busy()) return false;
     this.busy.set(true); this.notice.set(''); this.mutationError.set('');
     try {
       await work(this.requireWorkspace());
       this.loadPortfolios();
+      if (clearMarketReview) this.marketReviewState.set(null);
       this.notice.set(notice);
       return true;
     } catch (error) {

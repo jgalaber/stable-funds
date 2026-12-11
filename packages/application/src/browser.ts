@@ -42,11 +42,17 @@ export class BrowserWorkspace {
       return result;
     });
   }
+  private parseMarket(text: string) {
+    const value: unknown = text.trimStart().startsWith('# stable-funds-dataset-v1 ') ? importDatasetCsv(text) : JSON.parse(text);
+    if (value && typeof value === 'object' && ('schemaVersion' in value && value.schemaVersion === 'V3_N15_RESEARCH_V1' || 'expectedTargets' in value || 'frozenTargets' in value)) throw new ApplicationError('RESEARCH_ONLY_DATA', 'El JSON N15 congelado es solo investigación y no se puede importar como mercado operativo');
+    const { dataset, restrictedSessions } = validateOperationalDataset(value);
+    const id = sha256(JSON.stringify(dataset));
+    const audit: DatasetAudit = { id, createdAt: new Date().toISOString(), payload: dataset, warnings: dataset.warnings, firstSession: dataset.rows[0]!.session, initialAthUsd: dataset.initialAthUsd, coveredSessions: dataset.rows.map(row => row.session), restrictedSessions };
+    return { dataset, audit };
+  }
   importMarket(text: string): Promise<void> {
     return this.enqueue(async () => {
-      const value: unknown = text.trimStart().startsWith('# stable-funds-dataset-v1 ') ? importDatasetCsv(text) : JSON.parse(text);
-      if (value && typeof value === 'object' && ('schemaVersion' in value && value.schemaVersion === 'V3_N15_RESEARCH_V1' || 'expectedTargets' in value || 'frozenTargets' in value)) throw new ApplicationError('RESEARCH_ONLY_DATA', 'El JSON N15 congelado es solo investigación y no se puede importar como mercado operativo');
-      const { dataset, restrictedSessions } = validateOperationalDataset(value);
+      const { dataset, audit } = this.parseMarket(text);
       let candidate = this.repository.fork();
       const previous = new Map(candidate.marketRows().map(row => [row.session, row]));
       const prices = ['ndxCloseUsd', 'worldEur', 'sp500Eur', 'nasdaqEur', 'worldTrendEur', 'cashIndexEur'] as const;
@@ -64,10 +70,18 @@ export class BrowserWorkspace {
       }
       // Without portfolios there is no financial history to rebase; discard superseded captures too.
       if (replaceEmptyMarket) candidate = new LocalRepository();
-      const id = sha256(JSON.stringify(dataset));
-      const audit: DatasetAudit = { id, createdAt: new Date().toISOString(), payload: dataset, warnings: dataset.warnings, firstSession: dataset.rows[0]!.session, initialAthUsd: dataset.initialAthUsd, coveredSessions: dataset.rows.map(row => row.session), restrictedSessions };
       const service = new PortfolioService(candidate);
-      service.importRows(dataset.rows, candidate.datasetAudits().some(item => item.id === id) ? undefined : audit);
+      service.importRows(dataset.rows, candidate.datasetAudits().some(item => item.id === audit.id) ? undefined : audit);
+      rebuildLocalRepository(candidate);
+      await this.commit(candidate);
+    });
+  }
+  replaceMarket(text: string): Promise<void> {
+    return this.enqueue(async () => {
+      const { dataset, audit } = this.parseMarket(text);
+      if (this.repository.listPortfolios().some(portfolio => portfolio.synthetic !== dataset.synthetic)) throw new ApplicationError('MIXED_DATA', 'Todas las carteras deben tener la misma procedencia sintética o real que el nuevo mercado');
+      const candidate = new LocalRepository({ ...this.repository.personalInputs(), market: { rows: [], audits: [] } });
+      new PortfolioService(candidate).importRows(dataset.rows, audit);
       rebuildLocalRepository(candidate);
       await this.commit(candidate);
     });
