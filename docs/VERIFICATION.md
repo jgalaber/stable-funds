@@ -20,9 +20,13 @@ La sección «Ejecución observada» registra únicamente lo ejercitado en esta 
 | Actualización automática al abrir | El coordinador comprobó en navegador GET `market.json` con 404 y conservación de la cartera PAPER; no acredita un feed publicado |
 | CLI N15 original | 6.955 sesiones; patrimonio final 1.250.607,96 EUR, CAGR 11,2856 %, drawdown −28,4047 %, sin cambios respecto al resultado anterior documentado |
 
+| Publicación pública | `jgalaber/stable-funds` es público y GitHub reconoce licencia MIT; Pages habilitado con `build_type=workflow` |
+| GitHub Actions | `Integration` run 48779491134 y `Publish static web` run 48779491114 completados correctamente en `main` |
+| GitHub Pages | `https://jgalaber.github.io/stable-funds/resumen` y `/datos` abren sin login ni errores; GET automático de `/stable-funds/market.json` respondió 404 porque el feed sigue desactivado |
+
 Las operaciones MANUAL y cambios concurrentes anteriores se hicieron únicamente en el origen nginx temporal de verificación, no en la cartera migrada del origen local. La SQLite original y `.env` se conservaron. La réplica N15 congelada sigue sin constituir una auditoría independiente del motor.
 
-No se ejecutó despliegue remoto/GitHub Pages ni se activó publicación diaria del feed. Cuotas y abort se verificaron en la suite con IndexedDB emulada, no provocando falta de disco real. El navegador no ejecuta tareas con la ventana cerrada; no se implementó Service Worker/PWA ni se atribuye al navegador un cron fiable.
+GitHub Pages se desplegó y verificó en navegador; no se activó la publicación diaria del feed por derechos de redistribución. Cuotas y abort se verificaron en la suite con IndexedDB emulada, no provocando falta de disco real. El navegador no ejecuta tareas con la ventana cerrada; no se implementó Service Worker/PWA ni se atribuye al navegador un cron fiable.
 
 
 ## Gate automatizado del coordinador
