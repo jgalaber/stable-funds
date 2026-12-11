@@ -13,8 +13,9 @@ import type { Problem } from './store';
   template: `
     <header class="page-heading"><div><p class="eyebrow">REGISTRO PERSONAL</p><h1>Mi cartera</h1><p>Lo que tiene invertido, fondo a fondo. Importes declarados por usted, sin estimar precios ni rentabilidades.</p></div><a routerLink="/instrumentos" class="text-link">Configurar instrumentos →</a></header>
     @if (store.dashboard().error; as error) { <p class="notice danger" role="alert">{{ error }}</p> }
+    @if (!hasHoldings()) {
     <section class="panel" aria-labelledby="holdings-start-title">
-      <p class="eyebrow">SU PUNTO DE PARTIDA</p><h2 id="holdings-start-title">{{ hasHoldings() ? 'Mantenga su cartera al día' : 'Empiece por lo que ya tiene' }}</h2>
+      <p class="eyebrow">SU PUNTO DE PARTIDA</p><h2 id="holdings-start-title">Empiece por lo que ya tiene</h2>
       <p>Si ya tenía inversiones, registre su importe invertido y su valor actual como saldo inicial. Si acaba de hacer su primera compra, registre solo esa aportación ya ejecutada.</p>
       <p class="hint">Son dos formas distintas de empezar: no registre la misma compra como saldo inicial y como aportación. Estos registros no envían órdenes a ninguna entidad. Tampoco vuelva a registrar aquí una ejecución que ya haya confirmado en el plan.</p>
       @if (store.instruments().length) {
@@ -23,6 +24,7 @@ import type { Problem } from './store';
         <p class="notice info">Primero configure los instrumentos reales de su cartera. No se crean fondos ni saldos de ejemplo.</p><a routerLink="/instrumentos" class="text-link">Añadir mis instrumentos →</a>
       }
     </section>
+    }
     <section aria-labelledby="holdings-list-title"><div class="section-heading"><h2 id="holdings-list-title">Fondos e instrumentos</h2>@if (hasHoldings()) { <button type="button" class="secondary" (click)="open('CONTRIBUTION')" [disabled]="store.busy()">Registrar otra aportación</button> }</div>
       <div class="holdings-grid">
         @for (card of cards(); track card.instrument.id) {

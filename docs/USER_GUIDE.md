@@ -11,6 +11,8 @@ En **Mi cartera** (`/cartera`) puedes empezar de dos maneras:
 - **Registrar lo que ya tengo**: elige el fondo o instrumento, el importe total invertido (coste acumulado), su valor actual real y la fecha. Solo se admite un saldo inicial por instrumento.
 - **Registrar primera aportación**: registra una compra ya ejecutada, directamente en su fondo. Indica el importe invertido y la fecha; el valor de esa compra puede indicarse por separado y, si lo dejas vacío, coincide con el importe de la compra. No modifica ni completa el plan mensual.
 
+
+Tras registrar una posición o primera compra, desaparecen los bloques de bienvenida de Mi cartera y Pasos. Se mantienen «Registrar otra aportación», «Actualizar valoración» y el registro inicial individual de los instrumentos aún sin saldo.
 No registres la misma compra como saldo inicial y como aportación. Tampoco vuelvas a introducir una ejecución ya confirmada en Pasos. Usa **Registrar otra aportación** para compras independientes posteriores.
 
 Cada tarjeta muestra **importe invertido (coste)**, **valor actual** y **fecha del registro**. **Actualizar valoración** cambia solo el valor actual, no registra otra compra ni cambia el coste. Los importes se expresan en EUR: usa los valores en EUR de tu entidad si el instrumento cotiza en otra moneda. Un instrumento sin posición registrada muestra «No disponible», no cero. No se estiman valores liquidativos a partir de los índices.

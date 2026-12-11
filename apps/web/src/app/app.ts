@@ -20,7 +20,7 @@ import { ConfirmDialogComponent } from './confirm-dialog';
         <nav class="desktop-nav" aria-label="Navegación principal">@for (item of navigation; track item.path) { <a [routerLink]="item.path" routerLinkActive="active" ariaCurrentWhenActive="page">{{ item.label }}</a> }</nav>
         <div class="sidebar-note">Sus datos, en su navegador.<p>No se envían órdenes. <a routerLink="/global/datos">Guarde una copia JSON.</a></p></div>
       </aside><div class="workspace">
-        <header class="topbar"><a class="mobile-brand" routerLink="/resumen">Stable Funds</a><div class="portfolio-picker"><strong>Mi cartera</strong></div><a class="button-link" routerLink="/cartera">Primera aportación y saldos</a></header>
+        <header class="topbar"><a class="mobile-brand" routerLink="/resumen">Stable Funds</a><div class="portfolio-picker"><strong>Mi cartera</strong></div><a class="button-link" routerLink="/cartera">Ver saldos por fondo</a></header>
         <main id="contenido" class="main-content" tabindex="-1" [attr.aria-busy]="global.busy()">
           @if (global.notice()) { <p class="notice success" role="status">{{ global.notice() }}</p> }
           @if (global.mutationError()) { <div class="notice danger" role="alert"><p>{{ global.mutationError() }}</p><button class="secondary" (click)="global.reload()" [disabled]="global.busy()">Recargar cartera</button></div> }

@@ -23,7 +23,11 @@ const coreAssets: Record<string, string> = { WORLD: 'World', SP500: 'S&P 500', N
   template: `
     <header class="page-heading"><div><p class="eyebrow">PLAN GLOBAL MENSUAL</p><h1>Su plan, paso a paso</h1><p>Haga cada paso en su bróker y márquelo aquí. Nada se envía ni se ejecuta solo.</p></div><a routerLink="/instrumentos" class="button-link">Instrumentos y aportación</a></header>
     <app-resource-state [loading]="store.dashboard().loading" [error]="store.dashboard().error" />
+    @if (store.dashboard().data; as initialDashboard) {
+    @if (!hasHoldings()) {
     <section class="panel"><p class="eyebrow">SU PUNTO DE PARTIDA</p><h2>¿Qué tiene invertido ahora?</h2><p>Registre lo que ya tiene en cada fondo o su primera aportación ejecutada. Son registros separados del plan mensual.</p><a routerLink="/cartera" class="button-link">Primera aportación y saldos por fondo</a></section>
+    }
+    }
     @if (store.dashboard().data; as dashboard) {
       <div class="data-strip" [class.warning-strip]="dashboard.dataStatus !== 'CURRENT'" role="status"><span class="status-dot" aria-hidden="true"></span><strong>{{ statusLabels[dashboard.dataStatus] }}</strong><span>Última señal del motor: {{ dashboard.lastSignalSession | day }}</span></div>
 
@@ -85,6 +89,7 @@ const coreAssets: Record<string, string> = { WORLD: 'World', SP500: 'S&P 500', N
 })
 export class GlobalOverviewComponent {
   readonly store = inject(GlobalStore);
+  readonly hasHoldings = computed(() => this.store.dashboard().data?.holdings.some(holding => holding.effectiveAt !== null) ?? false);
   private readonly executionDialogRef = viewChild.required<GlobalExecutionDialogComponent>('globalExecutionDialog');
   readonly executionDialog = () => this.executionDialogRef();
   private readonly statusDialog = viewChild.required<ElementRef<HTMLDialogElement>>('statusDialog');
