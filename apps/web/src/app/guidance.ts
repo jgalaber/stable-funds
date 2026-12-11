@@ -38,8 +38,8 @@ type ConfirmableGuidance = GuidanceDto & { kind: 'INITIAL_INVESTMENT' | 'REBALAN
             } @else if (confirmLater(g)) {
               <span class="hint">La confirmación guiada estará disponible desde el {{ g.executionNotBefore | day }}.</span>
             }
-            <a routerLink="/movimientos" class="text-link">Ir al libro manual</a>
-          } @else { <a routerLink="/movimientos" class="text-link">Consultar movimientos simulados →</a><p class="hint">Esta es una cartera PAPER: sus compras y aportaciones son virtuales, no operaciones personales.</p> }
+            <a routerLink="/carteras/movimientos" class="text-link">Ir al libro manual</a>
+          } @else { <a routerLink="/carteras/movimientos" class="text-link">Consultar movimientos simulados →</a><p class="hint">Esta es una cartera PAPER: sus compras y aportaciones son virtuales, no operaciones personales.</p> }
         </div>
         <details class="day-zero" open><summary>Día cero: plan y hechos registrados</summary>
           <dl class="facts-grid"><div><dt>Fecha planificada</dt><dd>{{ g.dayZero.plannedSession | day }}</dd></div><div><dt>Capital inicial planificado</dt><dd>{{ g.dayZero.plannedCapitalCents | money }}</dd></div><div><dt>{{ g.mode === 'PAPER' ? 'Primer ingreso simulado' : 'Primer ingreso / saldo registrado' }}</dt><dd>{{ g.dayZero.recordedSession | day }}</dd></div><div><dt>Capital de ese registro</dt><dd>{{ g.dayZero.recordedCapitalCents | money }}</dd></div><div><dt>{{ g.mode === 'PAPER' ? 'Primera inversión simulada' : 'Primera inversión confirmada / valorada' }}</dt><dd>{{ g.dayZero.investmentSession | day }}</dd></div><div><dt>Importe de primera inversión</dt><dd>{{ g.dayZero.investedAmountCents | money }}</dd></div><div><dt>Inversión inicial</dt><dd>{{ g.dayZero.initialInvestmentConfirmed ? (g.mode === 'PAPER' ? 'Registrada en simulación' : 'Consta en el libro') : 'Sin inversión confirmada' }}</dd></div></dl>

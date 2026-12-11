@@ -1,0 +1,144 @@
+import { describe, expect, it } from 'vitest';
+import type { WeightsBps } from '@stable-funds/contracts';
+import {
+  AllocationService, GLOBAL_WEIGHTS_BPS, GlobalPortfolioEngine, InstrumentRegistry,
+  initialGlobalState, type GlobalOperation, type GlobalState, type V3Evaluation,
+} from './index.js';
+
+const now = () => new Date('2026-01-20T12:00:00Z');
+const target: WeightsBps = { WORLD: 7500, SP500: 0, NASDAQ: 1500, CASH: 1000 };
+const evaluation = (weights: WeightsBps | null = target, session = '2026-01-14'): V3Evaluation => ({
+  asOf: session, target: weights,
+  signal: weights ? { id: `signal-${session}`, session, target: weights, reasonCodes: [], configHash: 'synthetic' } : null,
+  executionNotBefore: '2026-01-16', nextContributionSession: '2026-01-16', dataStatus: weights ? 'CURRENT' : 'UNAVAILABLE',
+});
+const engine = (state = initialGlobalState(), value: V3Evaluation | null = evaluation()) => new GlobalPortfolioEngine(state, { now, evaluation: value ?? { asOf: null, target: null, signal: null, executionNotBefore: null, nextContributionSession: '2026-01-16', dataStatus: 'UNAVAILABLE' } });
+const operation = (state: GlobalState, block: string, asset: string): GlobalOperation => {
+  const found = state.operations.find(item => item.block === block && item.asset === asset && item.status !== 'SUPERSEDED');
+  if (!found) throw new Error(`Missing ${block}/${asset}`);
+  return found;
+};
+const stockInput = { id: 'apple-test', asset: 'STOCK:AAPL' as const, name: 'Synthetic stock fixture', isin: 'US0378331005', entity: 'Test broker', currency: 'USD' as const, kind: 'STOCK' as const, taxDeferred: false, costBps: 10 };
+
+// All amounts and signals are synthetic accounting fixtures, not market observations.
+describe('AllocationService', () => {
+  it('keeps frozen weights at 10000 bps and allocates exactly 1000 EUR', () => {
+    const allocation = new AllocationService();
+    expect(Object.values(GLOBAL_WEIGHTS_BPS).reduce((sum, weight) => sum + weight, 0)).toBe(10000);
+    expect(allocation.allocateMonthly(100000)).toEqual({ V3: 60000, STOCK: 18000, HEALTHCARE: 10000, GOLD: 10000, BITCOIN: 2000 });
+  });
+
+  it('uses safe largest remainders and changes the V3 budget to exactly 60%', () => {
+    const allocation = new AllocationService();
+    const result = allocation.allocateMonthly(100001);
+    expect(result).toEqual({ V3: 60001, STOCK: 18000, HEALTHCARE: 10000, GOLD: 10000, BITCOIN: 2000 });
+    expect(Object.values(result).reduce((sum, amount) => sum + amount, 0)).toBe(100001);
+    const service = engine();
+    const config = service.updateMonthlyTotal(100001);
+    expect(config.v3.monthlyContributionCents).toBe(60001);
+    expect(allocation.v3Budget(config)).toBe(60001);
+    expect(() => allocation.allocateMonthly(-1)).toThrow();
+    expect(() => allocation.allocateMonthly(0.5)).toThrow();
+  });
+});
+
+describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
+  it('derives one intact V3 core allocation without splitting it or adding another 15%', () => {
+    const service = engine();
+    const plan = service.createMonthlyPlan('2026-01');
+    const state = service.exportBackup();
+    const v3 = state.operations.filter(item => item.block === 'V3');
+    expect(v3.reduce((sum, item) => sum + item.targetCents, 0)).toBe(60000);
+    expect(operation(state, 'V3', 'WORLD').targetCents).toBe(45000);
+    expect(operation(state, 'V3', 'NASDAQ').targetCents).toBe(9000);
+    expect(operation(state, 'V3', 'CASH').targetCents).toBe(6000);
+    expect(v3.filter(item => item.asset === 'NASDAQ')).toHaveLength(1);
+    expect(state.operations.filter(item => item.asset === 'NASDAQ')).toHaveLength(1);
+    expect(plan.blockTargets).toEqual({ V3: 60000, STOCK: 18000, HEALTHCARE: 10000, GOLD: 10000, BITCOIN: 2000 });
+    expect(plan.status).toBe('OPEN');
+  });
+
+  it('is idempotent by month with stable IDs and no duplicated operations or reserve', () => {
+    const service = engine();
+    service.createMonthlyPlan('2026-01');
+    const first = service.exportBackup();
+    service.createMonthlyPlan('2026-01');
+    expect(service.exportBackup()).toEqual(first);
+    expect(first.plans).toHaveLength(1);
+    expect(first.stockReserveCents).toBe(18000);
+    expect(first.operations.filter(item => item.asset === 'NASDAQ')).toHaveLength(1);
+  });
+
+  it('supersedes only pending operations on a new signal and preserves submitted commitments', () => {
+    const service = engine(initialGlobalState(), evaluation({ WORLD: 10000, SP500: 0, NASDAQ: 0, CASH: 0 }));
+    service.createMonthlyPlan('2026-01');
+    const world = operation(service.exportBackup(), 'V3', 'WORLD');
+    service.submitOperation(world.id, { amountCents: 60000, effectiveAt: '2026-01-16', notes: 'sent' });
+    const submitted = service.exportBackup().operations.find(item => item.id === world.id)!;
+    const submittedEngine = new GlobalPortfolioEngine(service.exportBackup(), { now, evaluation: evaluation({ WORLD: 0, SP500: 0, NASDAQ: 10000, CASH: 0 }) });
+    submittedEngine.createMonthlyPlan('2026-01');
+    expect(submittedEngine.exportBackup().operations.find(item => item.id === world.id)).toEqual(submitted);
+    expect(submittedEngine.exportBackup().operations.filter(item => item.asset === 'NASDAQ')).toHaveLength(0);
+
+    const second = engine(initialGlobalState(), evaluation({ WORLD: 10000, SP500: 0, NASDAQ: 0, CASH: 0 }, '2026-01-13'));
+    second.createMonthlyPlan('2026-01');
+    const pending = operation(second.exportBackup(), 'V3', 'WORLD');
+    second.createMonthlyPlan('2026-01');
+    expect(second.exportBackup().operations.find(item => item.id === pending.id)).toMatchObject({ status: 'PENDING' });
+
+    const changed = engine(initialGlobalState(), evaluation({ WORLD: 10000, SP500: 0, NASDAQ: 0, CASH: 0 }, '2026-01-13'));
+    changed.createMonthlyPlan('2026-01');
+    const old = operation(changed.exportBackup(), 'V3', 'WORLD');
+    const replacementEngine = new GlobalPortfolioEngine(changed.exportBackup(), { now, evaluation: evaluation({ WORLD: 0, SP500: 0, NASDAQ: 10000, CASH: 0 }) });
+    replacementEngine.createMonthlyPlan('2026-01');
+    const replaced = replacementEngine.exportBackup();
+    expect(replaced.operations.find(item => item.id === old.id)).toMatchObject({ status: 'SUPERSEDED', supersededBy: null });
+    expect(replaced.operations.filter(item => item.status !== 'SUPERSEDED' && item.asset === 'NASDAQ')).toHaveLength(1);
+    expect(replaced.operations.find(item => item.asset === 'WORLD' && item.status !== 'SUPERSEDED')).toBeUndefined();
+  });
+
+  it('accumulates stock reserve once per month and converts only the current reserve when a stock is selected', () => {
+    const service = engine();
+    service.createMonthlyPlan('2026-01');
+    expect(service.exportBackup().stockReserveCents).toBe(18000);
+    expect(service.exportBackup().operations.some(item => item.block === 'STOCK')).toBe(false);
+    service.saveInstrument(stockInput);
+    service.createMonthlyPlan('2026-01');
+    expect(service.exportBackup().stockReserveCents).toBe(0);
+    expect(operation(service.exportBackup(), 'STOCK', 'STOCK:AAPL').targetCents).toBe(18000);
+    service.createMonthlyPlan('2026-02');
+    expect(service.exportBackup().stockReserveCents).toBe(0);
+    expect(service.exportBackup().plans).toHaveLength(2);
+  });
+
+  it('keeps healthcare, gold, bitcoin, SP500 and CASH pending without executable instruments', () => {
+    const state = initialGlobalState();
+    const without = { ...state, instruments: state.instruments.filter(item => item.asset === 'WORLD' || item.asset === 'NASDAQ') };
+    const service = engine(without, evaluation({ WORLD: 5000, SP500: 3000, NASDAQ: 1000, CASH: 1000 }));
+    service.createMonthlyPlan('2026-01');
+    const result = service.exportBackup();
+    for (const [block, asset] of [['HEALTHCARE', 'HEALTHCARE'], ['GOLD', 'GOLD'], ['BITCOIN', 'BITCOIN'], ['V3', 'SP500'], ['V3', 'CASH']] as const) {
+      expect(operation(result, block, asset)).toMatchObject({ status: 'PENDING', instrumentId: null, remainingCents: expect.any(Number) });
+    }
+    expect(new InstrumentRegistry().forAsset('SP500')).toBeNull();
+    expect(new InstrumentRegistry().forAsset('CASH')).toBeNull();
+    const healthcare = operation(result, 'HEALTHCARE', 'HEALTHCARE');
+    expect(() => service.submitOperation(healthcare.id, { amountCents: 10000, effectiveAt: '2026-01-16' })).toThrow('confirmed ISIN');
+    expect(() => service.confirmOperation(healthcare.id, { amountCents: 10000, effectiveAt: '2026-01-16' })).toThrow('confirmed ISIN');
+  });
+
+  it('contains defensive cash entirely inside V3 and leaves other block targets intact', () => {
+    const service = engine(initialGlobalState(), evaluation({ WORLD: 0, SP500: 0, NASDAQ: 0, CASH: 10000 }));
+    const plan = service.createMonthlyPlan('2026-01');
+    const state = service.exportBackup();
+    expect(operation(state, 'V3', 'CASH')).toMatchObject({ targetCents: 60000, block: 'V3' });
+    expect(state.operations.filter(item => item.asset === 'CASH')).toHaveLength(1);
+    expect(plan.blockTargets).toMatchObject({ STOCK: 18000, HEALTHCARE: 10000, GOLD: 10000, BITCOIN: 2000 });
+  });
+
+  it('keeps stale or unavailable V3 data non-executable instead of inventing an allocation', () => {
+    const service = engine(initialGlobalState(), { ...evaluation(null), dataStatus: 'STALE' });
+    service.createMonthlyPlan('2026-01');
+    expect(operation(service.exportBackup(), 'V3', 'CASH')).toMatchObject({ instrumentId: null, targetCents: 60000, reason: expect.stringContaining('unavailable or stale') });
+  });
+});

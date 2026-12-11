@@ -1,0 +1,165 @@
+import type { GlobalAsset, GlobalBlock, GlobalState, Instrument, OperationStatus, OperationType } from '@stable-funds/global';
+import { AllocationService, GLOBAL_PORTFOLIO_ID, GLOBAL_WEIGHTS_BPS, InstrumentRegistry } from '@stable-funds/global';
+import { validateConfig } from '@stable-funds/domain';
+import type { StrategyConfig } from '@stable-funds/contracts';
+import { GlobalRepository } from '@stable-funds/infrastructure';
+
+export type GlobalBackup = GlobalState & { format: 'stable-funds-global'; version: 1; exportedAt: string };
+const BLOCKS: readonly GlobalBlock[] = ['V3', 'STOCK', 'HEALTHCARE', 'GOLD', 'BITCOIN'];
+const STATUSES: readonly OperationStatus[] = ['PENDING', 'SUBMITTED', 'PARTIALLY_EXECUTED', 'SETTLED', 'CANCELLED', 'FAILED', 'SUPERSEDED'];
+const TYPES: readonly OperationType[] = ['SUBSCRIPTION', 'TRANSFER', 'PURCHASE', 'SALE', 'REDEMPTION'];
+
+function object(value: unknown, required: readonly string[], optional: readonly string[] = []): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) throw new Error('Se esperaba un objeto JSON');
+  const record = value as Record<string, unknown>;
+  if (required.some(key => !Object.hasOwn(record, key)) || Object.keys(record).some(key => !required.includes(key) && !optional.includes(key))) throw new Error('Campos JSON ausentes o desconocidos');
+  return record;
+}
+function json(value: unknown): void {
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') return;
+  if (typeof value === 'number' && Number.isFinite(value)) return;
+  if (Array.isArray(value)) { value.forEach(json); return; }
+  if (value && typeof value === 'object' && Object.getPrototypeOf(value) === Object.prototype) {
+    for (const [key, child] of Object.entries(value)) {
+      if (/^(?:__proto__|constructor|prototype|ownerUserId|users|sessions|password(?:Hash)?|password_hash|sessionToken|accessToken|refreshToken|authorization|cookie)$/i.test(key)) throw new Error('El backup no puede contener credenciales, usuarios ni sesiones');
+      json(child);
+    }
+    return;
+  }
+  throw new Error('El backup debe contener únicamente valores JSON finitos');
+}
+function text(value: unknown, label: string, maximum = 2000, allowEmpty = false): asserts value is string {
+  if (typeof value !== 'string' || (!allowEmpty && !value.trim()) || value.length > maximum) throw new Error(`Texto inválido: ${label}`);
+}
+function cents(value: unknown, label: string, allowNegative = false): asserts value is number {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || (!allowNegative && value < 0)) throw new Error(`Importe inválido: ${label}`);
+}
+function date(value: unknown, label = 'fecha'): asserts value is string {
+  text(value, label, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) throw new Error(`Fecha inválida: ${label}`);
+}
+function instant(value: unknown): asserts value is string {
+  text(value, 'instante', 40);
+  if (!/^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,9})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/.test(value) || !Number.isFinite(Date.parse(value))) throw new Error('Instante ISO inválido');
+  date(value.slice(0, 10));
+}
+function list(value: unknown, label: string): unknown[] {
+  if (!Array.isArray(value)) throw new Error(`Lista inválida: ${label}`);
+  return value;
+}
+function unique(seen: Set<string>, value: unknown): asserts value is string {
+  text(value, 'id', 80);
+  if (seen.has(value)) throw new Error(`ID duplicado: ${value}`);
+  seen.add(value);
+}
+function asset(value: unknown): asserts value is GlobalAsset {
+  text(value, 'asset', 80);
+  if (!['WORLD', 'SP500', 'NASDAQ', 'CASH', 'HEALTHCARE', 'GOLD', 'BITCOIN'].includes(value) && !/^STOCK:[A-Z0-9][A-Z0-9.-]{0,31}$/.test(value)) throw new Error('Activo global inválido');
+}
+function blocks(value: unknown): Record<string, unknown> {
+  const record = object(value, BLOCKS);
+  for (const block of BLOCKS) cents(record[block], `blockTargets.${block}`);
+  return record;
+}
+
+export function validateGlobalState(value: unknown): GlobalState {
+  json(value);
+  const allocation = new AllocationService();
+  const state = object(value, ['schemaVersion', 'config', 'instruments', 'plans', 'operations', 'valuations', 'stockReserveCents', 'projection']);
+  if (state.schemaVersion !== 1) throw new Error('Versión de estado global incompatible');
+  const config = object(state.config, ['id', 'monthlyTotalCents', 'weightsBps', 'v3']);
+  if (config.id !== GLOBAL_PORTFOLIO_ID) throw new Error('Identidad de cartera global inválida');
+  const monthlyTotalCents = config.monthlyTotalCents;
+  cents(monthlyTotalCents, 'monthlyTotalCents');
+  const configuredWeights = blocks(config.weightsBps);
+  for (const block of BLOCKS) if (configuredWeights[block] !== GLOBAL_WEIGHTS_BPS[block]) throw new Error('Los pesos globales están congelados');
+  const v3 = validateConfig(config.v3 as StrategyConfig);
+  if (v3.strategyId !== 'V3_N15_FROZEN_20261210' || v3.monthlyContributionCents !== allocation.allocateMonthly(monthlyTotalCents).V3) throw new Error('La configuración V3 global no coincide con el 60% mensual');
+
+  const instruments = new InstrumentRegistry(list(state.instruments, 'instruments') as Instrument[]).instruments;
+  const instrumentIds = new Set(instruments.map(instrument => instrument.id));
+  const operationIds = new Set<string>(), executionIds = new Set<string>();
+  const operationReferences = new Map<string, { planId: string | null; supersededBy: string | null }>();
+  for (const value of list(state.operations, 'operations')) {
+    const operation = object(value, ['id', 'planId', 'block', 'asset', 'instrumentId', 'type', 'status', 'targetCents', 'executedCents', 'remainingCents', 'reservedCents', 'notBefore', 'signalSession', 'settlementDue', 'reason', 'createdAt', 'updatedAt', 'executions', 'supersededBy', 'failureReason'], ['originAsset', 'originCents']);
+    const id = operation.id, planId = operation.planId, supersededBy = operation.supersededBy;
+    unique(operationIds, id);
+    if (planId !== null) text(planId, 'planId', 80);
+    if (!BLOCKS.includes(operation.block as GlobalBlock)) throw new Error('Bloque global inválido');
+    asset(operation.asset);
+    if (operation.instrumentId !== null && (typeof operation.instrumentId !== 'string' || !instrumentIds.has(operation.instrumentId))) throw new Error('Instrumento de operación inexistente');
+    if (!TYPES.includes(operation.type as OperationType) || !STATUSES.includes(operation.status as OperationStatus)) throw new Error('Tipo o estado de operación inválido');
+    for (const key of ['targetCents', 'executedCents', 'remainingCents', 'reservedCents'] as const) cents(operation[key], key);
+    const targetCents = operation.targetCents as number, executedCents = operation.executedCents as number, remainingCents = operation.remainingCents as number;
+    let executionTotal = 0;
+    text(operation.notBefore, 'notBefore', 10, true); if (operation.notBefore) date(operation.notBefore);
+    if (operation.signalSession !== null) date(operation.signalSession);
+    if (operation.settlementDue !== null) date(operation.settlementDue);
+    text(operation.reason, 'reason'); instant(operation.createdAt); instant(operation.updatedAt);
+    if (operation.originAsset !== undefined) asset(operation.originAsset);
+    if (operation.originCents !== undefined) cents(operation.originCents, 'originCents');
+    if (supersededBy !== null) text(supersededBy, 'supersededBy', 80);
+    if (operation.failureReason !== null) text(operation.failureReason, 'failureReason');
+    for (const value of list(operation.executions, 'executions')) {
+      const execution = object(value, ['id', 'amountCents', 'effectiveAt', 'createdAt'], ['units', 'price', 'feesCents', 'notes']);
+      unique(executionIds, execution.id);
+      const amountCents = execution.amountCents;
+      cents(amountCents, 'execution.amountCents', true);
+      if (amountCents === 0) throw new Error('Una ejecución no puede tener importe cero');
+      executionTotal += amountCents;
+      if (!Number.isSafeInteger(executionTotal)) throw new Error('Ejecuciones fuera del rango seguro');
+      date(execution.effectiveAt); instant(execution.createdAt);
+      if (execution.units !== undefined && (typeof execution.units !== 'string' || !execution.units.trim() || !Number.isFinite(Number(execution.units)) || Number(execution.units) === 0)) throw new Error('Unidades de ejecución inválidas');
+      if (execution.price !== undefined && (typeof execution.price !== 'number' || !Number.isFinite(execution.price) || execution.price <= 0)) throw new Error('Precio de ejecución inválido');
+      if (execution.feesCents !== undefined) cents(execution.feesCents, 'feesCents');
+      if (execution.notes !== undefined) text(execution.notes, 'notes', 2000, true);
+    }
+    if (executionTotal !== executedCents || executedCents < 0 || executedCents > targetCents || remainingCents !== targetCents - executedCents) throw new Error('Operación y ejecuciones no concilian');
+    operationReferences.set(id, { planId, supersededBy });
+  }
+  for (const { supersededBy } of operationReferences.values()) if (supersededBy !== null && !operationIds.has(supersededBy)) throw new Error('Operación sustituta inexistente');
+
+  const planIds = new Set<string>(), planMonths = new Set<string>(), referencedOperations = new Set<string>();
+  for (const value of list(state.plans, 'plans')) {
+    const plan = object(value, ['id', 'month', 'totalCents', 'blockTargets', 'operationIds', 'executedCents', 'pendingCents', 'reservedStockCents', 'status']);
+    const planId = plan.id;
+    unique(planIds, planId); text(plan.month, 'month', 7);
+    if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(plan.month) || planMonths.has(plan.month)) throw new Error('Mes de plan inválido o duplicado');
+    planMonths.add(plan.month);
+    for (const key of ['totalCents', 'executedCents', 'pendingCents', 'reservedStockCents'] as const) cents(plan[key], key);
+    const planTargets = blocks(plan.blockTargets), expectedTargets = allocation.allocateMonthly(plan.totalCents as number);
+    for (const block of BLOCKS) if (planTargets[block] !== expectedTargets[block]) throw new Error('Reparto mensual incoherente');
+    if (!['FORECAST', 'OPEN', 'COMPLETE'].includes(String(plan.status))) throw new Error('Estado de plan inválido');
+    const references = new Set<string>();
+    for (const id of list(plan.operationIds, 'operationIds')) {
+      unique(references, id);
+      if (!operationIds.has(id)) throw new Error('Operación de plan inexistente');
+      if (operationReferences.get(id)?.planId !== planId) throw new Error('Operación asociada a otro plan');
+      referencedOperations.add(id);
+    }
+  }
+  for (const [id, { planId }] of operationReferences) if (planId !== null && !referencedOperations.has(id)) throw new Error('Operación ausente de su plan');
+  const valuationIds = new Set<string>();
+  for (const value of list(state.valuations, 'valuations')) {
+    const valuation = object(value, ['id', 'block', 'amountCents', 'effectiveAt', 'createdAt']);
+    unique(valuationIds, valuation.id);
+    if (!BLOCKS.includes(valuation.block as GlobalBlock)) throw new Error('Bloque de valoración inválido');
+    cents(valuation.amountCents, 'valuation.amountCents'); date(valuation.effectiveAt); instant(valuation.createdAt);
+  }
+  cents(state.stockReserveCents, 'stockReserveCents');
+  const projection = object(state.projection, ['pessimistic', 'median', 'optimistic']);
+  for (const key of ['pessimistic', 'median', 'optimistic'] as const) {
+    const rate = projection[key];
+    if (rate !== null && (typeof rate !== 'number' || !Number.isFinite(rate) || rate < -1)) throw new Error('Escenario de proyección inválido');
+  }
+  return { ...(state as unknown as GlobalState), config: { ...(config as unknown as GlobalState['config']), v3 }, instruments };
+}
+
+export function restoreGlobalBackup(value: unknown): GlobalRepository {
+  json(value);
+  const backup = object(value, ['format', 'version', 'exportedAt', 'schemaVersion', 'config', 'instruments', 'plans', 'operations', 'valuations', 'stockReserveCents', 'projection']);
+  if (backup.format !== 'stable-funds-global' || backup.version !== 1) throw new Error('Formato o versión de backup global no compatible');
+  instant(backup.exportedAt);
+  const { format, version, exportedAt, ...state } = backup;
+  return new GlobalRepository(validateGlobalState(state));
+}

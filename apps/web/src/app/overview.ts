@@ -10,7 +10,7 @@ import { GuidanceComponent } from './guidance';
   selector: 'app-overview', standalone: true,
   imports: [MoneyPipe, RatioPipe, QuantityPipe, DayPipe, ResourceStateComponent, RouterLink, JsonPipe, GuidanceComponent],
   template: `
-    <header class="page-heading"><div><p class="eyebrow">VISIÓN GENERAL</p><h1>Resumen de cartera</h1><p>Lo importante, con sus fechas y sin ruido.</p></div><a routerLink="/rendimiento" class="text-link">Ver rendimiento <span aria-hidden="true">↗</span></a></header>
+    <header class="page-heading"><div><p class="eyebrow">VISIÓN GENERAL</p><h1>Resumen de cartera</h1><p>Lo importante, con sus fechas y sin ruido.</p></div><a routerLink="/carteras/rendimiento" class="text-link">Ver rendimiento <span aria-hidden="true">↗</span></a></header>
     <app-guidance />
     <app-resource-state [loading]="store.summary().loading" [error]="store.summary().error" />
     @if (store.summary().data; as s) {
@@ -43,11 +43,11 @@ import { GuidanceComponent } from './guidance';
           @if (c.available && c.allocation) { <dl class="amount-list">@for (asset of assets; track asset) { <div><dt>{{ names[asset] }}</dt><dd>{{ c.allocation[asset] | money }}</dd></div> }</dl> }
           @if (!c.available) { <p class="notice warning">Reparto no disponible. {{ c.reason || 'Se necesita una señal y datos de mercado completos.' }}</p> }
           @if (c.available && c.reason) { <p class="hint">{{ c.reason }}</p> }
-          <p class="hint">DCA_SIMPLE_75: el límite 75/25 corresponde al dinero nuevo, no a una reserva fija del patrimonio. Las defensas del motor prevalecen.</p><a routerLink="/ajustes" class="text-link">Cambiar aportación →</a>
+          <p class="hint">DCA_SIMPLE_75: el límite 75/25 corresponde al dinero nuevo, no a una reserva fija del patrimonio. Las defensas del motor prevalecen.</p><a routerLink="/carteras/ajustes" class="text-link">Cambiar aportación →</a>
         }
       </section>
     </div>
-    <section class="panel" aria-labelledby="strategy-title"><div class="section-heading"><div><p class="eyebrow">ESTADO DEL MOTOR</p><h2 id="strategy-title">V3 Equilibrado</h2></div><a routerLink="/senales" class="text-link">Ver señales →</a></div>
+    <section class="panel" aria-labelledby="strategy-title"><div class="section-heading"><div><p class="eyebrow">ESTADO DEL MOTOR</p><h2 id="strategy-title">V3 Equilibrado</h2></div><a routerLink="/carteras/senales" class="text-link">Ver señales →</a></div>
       @if (store.summary().data; as s) {
         <dl class="facts-grid"><div><dt>Nasdaq · cierre USD</dt><dd>{{ s.snapshot?.ndxCloseUsd | quantity }}</dd></div><div><dt>Máximo histórico de cierre USD</dt><dd>{{ s.state?.athUsd | quantity }}</dd></div><div><dt>Drawdown actual del Nasdaq</dt><dd>{{ ndxDrawdown(s) | ratio }}</dd></div><div><dt>Escalón persistente</dt><dd>{{ s.state?.correctionStage ?? 'No disponible' }}</dd></div><div><dt>Núcleo seleccionado</dt><dd>{{ s.state ? names[s.state.selectedCore] : 'No disponible' }}</dd></div><div><dt>MM200 Nasdaq USD</dt><dd>{{ s.snapshot?.ndxSma200Usd | quantity }}</dd></div><div><dt>Protección estructural</dt><dd>{{ s.state ? (s.state.structuralLock ? 'Activa · Bloqueo' : 'Sin bloqueo') : 'No disponible' }}</dd></div><div><dt>Volatilidad estimada (sigma)</dt><dd>{{ s.estimatedVolatility | ratio }}</dd></div><div><dt>Filtro MM200 World</dt><dd>{{ s.state ? (s.state.coreGates.WORLD ? 'Exposición permitida' : 'Exposición bloqueada') : 'No disponible' }}</dd></div><div><dt>Filtro MM200 S&P 500</dt><dd>{{ s.state ? (s.state.coreGates.SP500 ? 'Exposición permitida' : 'Exposición bloqueada') : 'No disponible' }}</dd></div><div><dt>MM200 núcleo World EUR</dt><dd>{{ s.snapshot?.coreSma200Eur?.WORLD | quantity }}</dd></div><div><dt>MM200 núcleo S&P 500 EUR</dt><dd>{{ s.snapshot?.coreSma200Eur?.SP500 | quantity }}</dd></div><div><dt>Última señal</dt><dd>{{ s.lastSignalSession | day }}</dd></div><div><dt>Último cierre procesado</dt><dd>{{ s.state?.lastProcessedSession | day }}</dd></div><div><dt>Covarianza actualizada</dt><dd>{{ s.state?.covarianceAsOf | day }}</dd></div><div><dt>Revisión de la fuente</dt><dd class="break-anywhere">{{ s.snapshot?.sourceRevision || 'No disponible' }}</dd></div></dl>
         @if (!s.lastSignalSession) { <p class="empty-inline">Sin señal disponible. No se presume ninguna ejecución.</p> }

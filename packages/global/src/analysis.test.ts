@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import type { NavPoint } from '@stable-funds/contracts';
+import {
+  GlobalPortfolioEngine, InstrumentRegistry, PerformanceAnalyticsService, ProjectionService,
+  RebalancingService, initialGlobalState, type GlobalBlock, type PerformanceBase,
+} from './index.js';
+
+const now = () => new Date('2026-12-15T12:00:00Z');
+const stock = { id: 'apple-test', asset: 'STOCK:AAPL' as const, name: 'Synthetic stock fixture', isin: 'US0378331005', entity: 'Test broker', currency: 'USD' as const, kind: 'STOCK' as const, taxDeferred: false, costBps: null };
+const values: Record<GlobalBlock, number> = { V3: 58000, STOCK: 18000, HEALTHCARE: 10000, GOLD: 12000, BITCOIN: 2000 };
+function valuedEngine(): GlobalPortfolioEngine {
+  const engine = new GlobalPortfolioEngine(initialGlobalState(), { now });
+  engine.saveInstrument(stock);
+  for (const block of ['V3', 'STOCK', 'HEALTHCARE', 'GOLD', 'BITCOIN'] as const) engine.recordValuation({ block, amountCents: values[block], effectiveAt: '2026-12-14' });
+  return engine;
+}
+function point(session: string, nav: number): NavPoint {
+  return { session, nav, equityCents: Math.round(100000 * nav), externalFlowCents: 0, positions: { WORLD: 0, SP500: 0, NASDAQ: 0, CASH: 0 }, transitCents: 0 };
+}
+
+describe('InstrumentRegistry', () => {
+  it('loads validated defaults and validates manual stock input', () => {
+    const registry = new InstrumentRegistry();
+    expect(registry.list()).toHaveLength(4);
+    expect(registry.forAsset('HEALTHCARE')).toBeNull();
+    expect(registry.forAsset('SP500')).toBeNull();
+    expect(registry.forAsset('CASH')).toBeNull();
+    const saved = registry.save(stock);
+    expect(saved.instrument.id).toBe('apple-test');
+    expect(new InstrumentRegistry(saved.instruments).selectedStock()?.asset).toBe('STOCK:AAPL');
+    expect(() => registry.save({ ...stock, isin: 'US0378331004' })).toThrow('checksum');
+    expect(() => registry.save({ ...stock, name: ' ' })).toThrow('name');
+    expect(() => registry.save({ ...stock, costBps: -1 })).toThrow('costBps');
+    expect(() => registry.save({ ...stock, asset: 'WORLD', kind: 'STOCK' })).toThrow('together');
+  });
+});
+
+describe('RebalancingService and PortfolioValuationService', () => {
+  it('returns null rather than fictitious zero weights or targets when valuations are absent', () => {
+    const state = initialGlobalState();
+    const valuations = new RebalancingService(now).valuations(state);
+    expect(valuations.every(item => item.valueCents === null && item.actualBps === null && item.targetCents === null && item.deviationCents === null)).toBe(true);
+    const engine = new GlobalPortfolioEngine(state, { now });
+    expect(engine.annualReview(2026)).toMatchObject({ available: false, operations: [], contributionAlternativeCents: null });
+    expect(engine.getDashboard().performance).toMatchObject({ currentValueCents: null, profitCents: null, returnRatio: null, metrics: null });
+  });
+
+  it('computes actual weights, deviations and a contributions-before-sales alternative', () => {
+    const engine = valuedEngine();
+    const review = engine.annualReview(2026);
+    expect(review.available).toBe(true);
+    expect(review.valuations.find(item => item.block === 'GOLD')).toMatchObject({ actualBps: 1200, targetBps: 1000, targetCents: 10000, deviationCents: 2000 });
+    expect(review.contributionAlternativeCents).toEqual({ V3: 14000, STOCK: 3600, HEALTHCARE: 2000, GOLD: 0, BITCOIN: 400 });
+    expect(review.operations).toHaveLength(2);
+    expect(review.operations.find(item => item.block === 'GOLD')).toMatchObject({ type: 'SALE', amountCents: 2000, taxWarning: true });
+    expect(review.operations.find(item => item.block === 'V3')).toMatchObject({ type: 'SUBSCRIPTION', amountCents: 2000, taxWarning: false });
+  });
+
+  it('only creates manual pending operations and confirms an annual review idempotently', () => {
+    const engine = valuedEngine();
+    const confirmed = engine.confirmAnnualReview(2026);
+    expect(confirmed).toHaveLength(2);
+    expect(confirmed.find(item => item.block === 'GOLD')).toMatchObject({ status: 'PENDING', type: 'SALE', executedCents: 0, remainingCents: 2000 });
+    const once = engine.exportBackup();
+    expect(engine.confirmAnnualReview(2026)).toEqual(confirmed);
+    expect(engine.exportBackup()).toEqual(once);
+  });
+
+  it('does not invent stock or missing sale instruments for annual operations', () => {
+    const engine = new GlobalPortfolioEngine(initialGlobalState(), { now });
+    for (const block of ['V3', 'STOCK', 'HEALTHCARE', 'GOLD', 'BITCOIN'] as const) {
+      const amountCents = block === 'STOCK' ? 20000 : block === 'V3' ? 56000 : values[block];
+      engine.recordValuation({ block, amountCents, effectiveAt: '2026-12-14' });
+    }
+    expect(engine.annualReview(2026)).toMatchObject({ available: false, reason: expect.stringContaining('STOCK') });
+    expect(() => engine.confirmAnnualReview(2026)).toThrow();
+  });
+
+  it('consolidates complete valuations and records valuation inputs idempotently', () => {
+    const engine = valuedEngine();
+    expect(engine.getDashboard().performance).toMatchObject({ contributedCents: 0, currentValueCents: 100000, profitCents: 100000, returnRatio: null });
+    const before = engine.exportBackup();
+    engine.recordValuation({ block: 'GOLD', amountCents: 12000, effectiveAt: '2026-12-14' });
+    expect(engine.exportBackup()).toEqual(before);
+  });
+
+  it('counts a monthly plan as contributed only from its own month', () => {
+    const target = { WORLD: 3750, SP500: 0, NASDAQ: 3750, CASH: 2500 };
+    const evaluation = { asOf: '2026-12-15', target, signal: null, executionNotBefore: '2026-12-16', nextContributionSession: '2026-12-16', dataStatus: 'CURRENT' } as const;
+    const before = new GlobalPortfolioEngine(initialGlobalState(), { now: () => new Date('2026-12-20T12:00:00Z'), evaluation });
+    before.createMonthlyPlan('2027-01');
+    expect(before.getDashboard().performance).toMatchObject({ contributedCents: 0, pendingCents: 0, reservedStockCents: 0 });
+    const world = before.exportBackup().operations.find(operation => operation.asset === 'WORLD')!;
+    before.confirmOperation(world.id, { amountCents: 22500, effectiveAt: '2026-12-16' });
+    expect(before.getDashboard().performance).toMatchObject({ contributedCents: 22500, pendingCents: 0, reservedStockCents: 0 });
+    const arrived = new GlobalPortfolioEngine(before.exportBackup(), { now: () => new Date('2027-01-20T12:00:00Z') });
+    expect(arrived.getDashboard().performance).toMatchObject({ contributedCents: 100000, pendingCents: 59500, reservedStockCents: 18000 });
+  });
+});
+
+describe('PerformanceAnalyticsService', () => {
+  it('uses domain metrics and computes alpha and monetary Sharpe only on aligned histories', () => {
+    const sessions = ['2024-01-01', '2024-07-01', '2025-01-02'];
+    const history = [point(sessions[0]!, 1), point(sessions[1]!, 1.02), point(sessions[2]!, 1.1)];
+    const sp500 = [point(sessions[0]!, 1), point(sessions[1]!, 1.01), point(sessions[2]!, 1.05)];
+    const cash = [point(sessions[0]!, 1), point(sessions[1]!, 1.01), point(sessions[2]!, 1.02)];
+    const base: PerformanceBase = { contributedCents: 100000, currentValueCents: 110000, profitCents: 10000, returnRatio: 0.1, pendingCents: 0, reservedStockCents: 0 };
+    const result = new PerformanceAnalyticsService().analyze(base, { history, sp500, cash, benchmarks: [{ strategy: 'SP500_BH', nav: sp500 }] });
+    expect(result.metrics?.twr).toBeCloseTo(0.1);
+    expect(result.metrics?.xirr).not.toBeNull();
+    expect(result.alphaSp500).not.toBeNull();
+    expect(result.sharpeVsCash).not.toBeNull();
+    expect(result.benchmarks[0]?.metrics?.twr).toBeCloseTo(0.05);
+    const unaligned = new PerformanceAnalyticsService().analyze(base, { history, sp500: sp500.slice(1), cash: [] });
+    expect(unaligned.alphaSp500).toBeNull();
+    expect(unaligned.sharpeVsCash).toBeNull();
+    expect(unaligned.warnings.length).toBeGreaterThan(0);
+    expect(new PerformanceAnalyticsService().analyze(base).metrics).toBeNull();
+  });
+});
+
+describe('ProjectionService', () => {
+  it('keeps all scenarios null until the user supplies rates', () => {
+    const result = new ProjectionService().project(10000, 0, { pessimistic: null, median: null, optimistic: null });
+    expect(result.map(point => point.year)).toEqual([1, 3, 5, 7, 10, 15, 20]);
+    expect(result[0]).toEqual({ year: 1, contributedCents: 120000, pessimisticCents: null, medianCents: null, optimisticCents: null });
+  });
+
+  it('does not turn an unknown current portfolio value into a fictitious zero', () => {
+    const result = new ProjectionService().project(10000, null, { pessimistic: 0, median: 0, optimistic: 0 });
+    expect(result[0]).toEqual({ year: 1, contributedCents: 120000, pessimisticCents: null, medianCents: null, optimisticCents: null });
+  });
+
+  it('uses configurable contributions and explicit annual rates without inventing defaults', () => {
+    const result = new ProjectionService().project(10000, 100000, { pessimistic: 0, median: 0, optimistic: 0 });
+    expect(result[0]).toMatchObject({ contributedCents: 220000, pessimisticCents: 220000, medianCents: 220000, optimisticCents: 220000 });
+    const engine = new GlobalPortfolioEngine(initialGlobalState(), { now });
+    engine.getProjection({ pessimistic: -0.01, median: 0, optimistic: 0.01 });
+    expect(engine.exportBackup().projection).toEqual({ pessimistic: -0.01, median: 0, optimistic: 0.01 });
+  });
+});

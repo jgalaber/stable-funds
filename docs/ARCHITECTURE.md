@@ -45,6 +45,9 @@ El feed es opcional, de solo lectura y puede ser público; no contiene dinero pe
 - **Datos antes que disponibilidad aparente:** fuente, captura, revisión y fecha acompañan datos. No inventar precios ni forward-fill para fabricar indicadores. World pre-2001 y destinos congelados N15 son investigación, no mercado diario.
 - **Configuración prospectiva:** revisiones con sesión efectiva; no reescribir decisiones históricas con la configuración nueva.
 - **Rendimiento diferido:** comparadores se calculan al entrar en Rendimiento, no en cada refresco de una tarjeta. No crear otro motor de gráficos.
+- **Libro global separado:** `packages/global` es dominio puro (asignación 60/18/10/10/2, planes mensuales, libro de ejecuciones, valoraciones, revisión anual, proyecciones), sin Angular ni red, persistido en IndexedDB con espacio y copia propios (`GLOBAL_PORTFOLIO_V1`, formato `stable-funds-global` v1) al margen de las carteras V3. El núcleo V3 recibe el objetivo vigente del motor V3; no se recalcula en el libro.
+- **Compromisos antes que recálculo:** una nueva sesión o señal sustituye sólo operaciones `PENDING`; `SUBMITTED`, `PARTIALLY_EXECUTED` y `SETTLED` se conservan. Una ejecución no admite fecha anterior a `notBefore` ni futura, y las correcciones añaden registros en lugar de reescribir el historial.
+- **Sin estimaciones:** sin valoración completa no hay patrimonio, pesos ni métricas; sin instrumento o datos actuales no hay orden ejecutable.
 
 ## Privacidad y límite de seguridad
 

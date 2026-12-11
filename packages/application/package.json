@@ -2,8 +2,9 @@
   "name": "@stable-funds/application",
   "private": true,
   "type": "module",
-  "exports": { ".": "./src/index.ts", "./browser": "./src/browser.ts", "./local": "./src/local.ts" },
+  "exports": { ".": "./src/index.ts", "./browser": "./src/browser.ts", "./local": "./src/local.ts", "./global": "./src/global.ts" },
   "dependencies": {
+    "@stable-funds/global": "workspace:*",
     "@stable-funds/contracts": "workspace:*",
     "@stable-funds/domain": "workspace:*",
     "@stable-funds/backtest": "workspace:*",

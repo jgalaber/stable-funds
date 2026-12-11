@@ -3,5 +3,5 @@
   "private": true,
   "type": "module",
   "exports": { ".": "./src/index.ts", "./market": "./src/market/index.ts", "./local": "./src/local.ts", "./browser": "./src/browser.ts" },
-  "dependencies": { "@stable-funds/contracts": "workspace:*", "@stable-funds/domain": "workspace:*" }
+  "dependencies": { "@stable-funds/global": "workspace:*", "@stable-funds/contracts": "workspace:*", "@stable-funds/domain": "workspace:*" }
 }

@@ -260,6 +260,45 @@ details dd { margin: 0 0 10px; font-size: .78rem; }
 .data-file { margin: 20px 0 16px; max-width: 620px; }
 .data-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
 
+.topbar-label { display: block; color: var(--muted); font-size: .68rem; letter-spacing: .04em; }
+.global-workspace-label { display: flex; align-items: center; min-height: 44px; padding: 0 12px; border-radius: 8px; background: #f3f6f7; font-size: .82rem; overflow-wrap: anywhere; }
+.button-link:hover { color: white; }
+.global-next { border-color: #9dc6b8; border-top: 4px solid var(--accent); background: linear-gradient(135deg,#f0f8f4,#fff 60%); }
+.global-next h2 { margin-bottom: 10px; }
+.global-progress { margin: 20px 0 24px; }
+.global-progress > div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px 20px; font-size: .85rem; }
+.global-progress progress { display: block; width: 100%; height: 14px; margin-top: 12px; border: 0; border-radius: 7px; overflow: hidden; background: #e3ebe7; accent-color: var(--accent); }
+.global-progress progress::-webkit-progress-bar { background: #e3ebe7; }
+.global-progress progress::-webkit-progress-value { background: var(--accent); }
+.global-progress progress::-moz-progress-bar { background: var(--accent); }
+.global-plan-grid { list-style: none; margin: 0; padding: 0; display: grid; gap: 18px; counter-reset: global-step; }
+.plan-step { min-width: 0; padding: 20px 16px; border: 1px solid var(--line); border-radius: 13px; background: #fbfdfc; }
+.step-heading { display: flex; align-items: flex-start; gap: 12px; }
+.step-heading p { margin-top: 4px; color: var(--muted); font-size: .8rem; }
+.step-number { display: grid; place-items: center; flex: 0 0 32px; width: 32px; height: 32px; border-radius: 50%; background: var(--accent); color: white; font-weight: 700; }
+.operation-card { margin-top: 18px; padding-top: 18px; border-top: 1px solid var(--line); }
+.operation-card > p { margin-top: 10px; font-size: .84rem; }
+.operation-heading { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 8px 16px; }
+.operation-heading h4 { margin: 8px 0 0; font-size: .92rem; }
+.status-badge { display: inline-block; padding: 4px 8px; border-radius: 6px; background: #edf3f5; border: 1px solid #cad7dc; color: #405d6b; font-size: .68rem; font-weight: 750; }
+.status-badge[data-status=SETTLED] { color: #1b6140; background: #eaf6ef; border-color: #bedcca; }
+.status-badge[data-status=SUBMITTED], .status-badge[data-status=PARTIALLY_EXECUTED], .status-badge[data-status=PENDING] { color: #805000; background: #fff6e2; border-color: #e8d39e; }
+.status-badge[data-status=CANCELLED], .status-badge[data-status=FAILED] { color: #8e2430; background: #fff0f1; border-color: #efcbd0; }
+.operation-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 14px 0; }
+.operation-facts div { min-width: 0; }
+.operation-facts dt { color: var(--muted); font-size: .68rem; }
+.operation-facts dd { margin: 3px 0 0; font-size: .76rem; overflow-wrap: anywhere; }
+.operation-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.operation-actions button { font-size: .8rem; }
+.global-dialog { width: min(760px, calc(100vw - 32px)); }
+.dialog { overflow: auto; overscroll-behavior: contain; }
+.execution-summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.performance-facts { margin-top: 22px; }
+.instrument-check { align-self: end; }
+.instrument-check label { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; }
+.instrument-check input { width: 20px; height: 20px; min-height: 20px; margin: 0; flex-shrink: 0; accent-color: var(--accent); }
+[data-series=V3_N15] { --series-color: #7949a0; --series-dash: 9 3 2 3; --series-border: dashed; }
+
 @media (min-width: 640px) {
   .main-content { padding: 30px 28px 100px; }
   .panel { padding: 26px; }
@@ -301,6 +340,7 @@ details dd { margin: 0 0 10px; font-size: .78rem; }
   .page-heading { margin: 30px 0; }
   .overview-columns { grid-template-columns: minmax(0,1.7fr) minmax(270px,1fr); gap: 20px; }
   .overview-columns .panel { padding: 24px 20px; }
+  .global-plan-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .facts-grid { grid-template-columns: repeat(4,minmax(0,1fr)); gap: 28px 24px; }
   .metrics-grid { margin-bottom: 24px; }
   .metric strong { font-size: 1.8rem; }

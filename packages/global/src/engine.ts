@@ -1,0 +1,181 @@
+import type { StrategyConfig } from '@stable-funds/contracts';
+import { AllocationService } from './allocation.js';
+import { initialGlobalState } from './config.js';
+import { ExecutionLedger } from './execution-ledger.js';
+import { InstrumentRegistry } from './instruments.js';
+import { MonthlyPlanService } from './monthly-plan.js';
+import { ProjectionService } from './projection.js';
+import { RebalancingService } from './rebalancing.js';
+import type {
+  ExecutionInput, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState,
+  GlobalValuation, Instrument, InstrumentInput, MonthlyPlan, ProjectionPoint, ProjectionScenario, RebalanceProposal,
+} from './types.js';
+import { assertCents, copy } from './utils.js';
+import { PortfolioValuationService, type PerformanceSeries } from './valuation.js';
+import type { V3Evaluation } from './v3.js';
+
+export interface GlobalPortfolioEngineOptions {
+  now?: () => Date;
+  evaluation?: V3Evaluation | ((config: StrategyConfig) => V3Evaluation);
+  performance?: PerformanceSeries | ((state: GlobalState) => PerformanceSeries);
+}
+
+export class GlobalPortfolioEngine {
+  private current: GlobalState;
+  private readonly allocation: AllocationService;
+  private readonly ledger: ExecutionLedger;
+  private readonly plans: MonthlyPlanService;
+  private readonly rebalancing: RebalancingService;
+  private readonly valuation: PortfolioValuationService;
+  private readonly projections = new ProjectionService();
+  private readonly now: () => Date;
+  private readonly evaluation?: GlobalPortfolioEngineOptions['evaluation'];
+  private readonly performance?: GlobalPortfolioEngineOptions['performance'];
+
+  constructor(state: GlobalState = initialGlobalState(), options: GlobalPortfolioEngineOptions = {}) {
+    if (state.schemaVersion !== 1 || state.config.id !== 'GLOBAL_PORTFOLIO_V1') throw new RangeError('Unsupported global state');
+    this.allocation = new AllocationService(state.config.weightsBps);
+    assertCents(state.config.monthlyTotalCents, 'monthlyTotalCents');
+    assertCents(state.stockReserveCents, 'stockReserveCents');
+    new InstrumentRegistry(state.instruments);
+    if (state.config.v3.monthlyContributionCents !== this.allocation.v3Budget(state.config)) throw new RangeError('V3 budget must be exactly 60% of the global monthly total');
+    this.current = copy(state);
+    this.now = options.now ?? (() => new Date());
+    this.evaluation = options.evaluation;
+    this.performance = options.performance;
+    this.ledger = new ExecutionLedger(this.now);
+    this.plans = new MonthlyPlanService(this.allocation, this.ledger, this.now);
+    this.rebalancing = new RebalancingService(this.now);
+    this.valuation = new PortfolioValuationService(undefined, this.now);
+  }
+
+  get state(): GlobalState {
+    return copy(this.current);
+  }
+
+  getConfig(): GlobalConfig {
+    return copy(this.current.config);
+  }
+
+  updateMonthlyTotal(cents: number): GlobalConfig {
+    assertCents(cents, 'monthlyTotalCents');
+    const config: GlobalConfig = {
+      ...this.current.config,
+      monthlyTotalCents: cents,
+      v3: { ...this.current.config.v3, monthlyContributionCents: this.allocation.allocateMonthly(cents).V3 },
+    };
+    this.current = { ...this.current, config };
+    return copy(config);
+  }
+
+  listInstruments(): Instrument[] {
+    return new InstrumentRegistry(this.current.instruments).list();
+  }
+
+  saveInstrument(input: InstrumentInput): Instrument {
+    const saved = new InstrumentRegistry(this.current.instruments).save(input);
+    this.current = { ...this.current, instruments: saved.instruments };
+    return { ...saved.instrument };
+  }
+
+  getDashboard(): GlobalDashboard {
+    const evaluation = this.evaluate();
+    const plan = [...this.current.plans].sort((left, right) => left.month.localeCompare(right.month)).at(-1) ?? null;
+    const operations = plan ? this.current.operations.filter(operation => operation.planId === plan.id) : [];
+    const performanceSeries = typeof this.performance === 'function' ? this.performance(this.state) : this.performance;
+    return {
+      config: this.getConfig(), plan: copy(plan), operations: copy(operations),
+      valuations: this.rebalancing.valuations(this.current),
+      performance: this.valuation.consolidate(this.current, performanceSeries),
+      pendingCount: this.current.operations.filter(operation => ['PENDING', 'SUBMITTED', 'PARTIALLY_EXECUTED'].includes(operation.status)).length,
+      completedCount: this.current.operations.filter(operation => operation.status === 'SETTLED').length,
+      dataStatus: evaluation?.dataStatus ?? 'UNAVAILABLE',
+      lastSignalSession: evaluation?.signal?.session ?? evaluation?.asOf ?? null,
+      nextContributionSession: evaluation?.nextContributionSession ?? null,
+      annualReview: this.rebalancing.annualReview(this.current, Number(this.now().toISOString().slice(0, 4))),
+    };
+  }
+
+  createMonthlyPlan(month = this.now().toISOString().slice(0, 7)): MonthlyPlan {
+    this.current = this.plans.create(this.current, this.evaluate(), month);
+    const plan = this.current.plans.find(item => item.id === `global-${month}`);
+    if (!plan) throw new Error('Monthly plan creation failed');
+    return copy(plan);
+  }
+
+  refreshPlan(planId: string): MonthlyPlan {
+    const plan = this.current.plans.find(item => item.id === planId);
+    if (!plan) throw new Error('Monthly plan not found');
+    this.current = this.plans.create(this.current, this.evaluate(), plan.month);
+    return copy(this.current.plans.find(item => item.id === planId)!);
+  }
+
+  submitOperation(id: string, input: ExecutionInput): GlobalOperation {
+    return this.transition(id, operation => this.ledger.submit(operation, input));
+  }
+
+  confirmOperation(id: string, input: ExecutionInput): GlobalOperation {
+    return this.transition(id, operation => this.ledger.confirm(operation, input));
+  }
+
+  cancelOperation(id: string, reason: string): GlobalOperation {
+    return this.transition(id, operation => this.ledger.cancel(operation, reason));
+  }
+
+  failOperation(id: string, reason: string): GlobalOperation {
+    return this.transition(id, operation => this.ledger.fail(operation, reason));
+  }
+
+  recordValuation(input: { block: GlobalBlock; amountCents: number; effectiveAt: string }): GlobalValuation {
+    const recorded = this.valuation.record(this.current, input);
+    this.current = recorded.state;
+    return { ...recorded.valuation };
+  }
+
+  annualReview(year = Number(this.now().toISOString().slice(0, 4))): RebalanceProposal {
+    return copy(this.rebalancing.annualReview(this.current, year));
+  }
+
+  confirmAnnualReview(year = Number(this.now().toISOString().slice(0, 4))): GlobalOperation[] {
+    const confirmed = this.rebalancing.confirmOperations(this.current, this.rebalancing.annualReview(this.current, year));
+    this.current = confirmed.state;
+    return copy(confirmed.operations);
+  }
+
+  getProjection(rates?: ProjectionScenario): ProjectionPoint[] {
+    const scenarios = rates ? copy(rates) : this.current.projection;
+    const performance = this.valuation.consolidate(this.current);
+    const initialValueCents = this.current.plans.length === 0 && this.current.valuations.length === 0 ? 0 : performance.currentValueCents;
+    const points = this.projections.project(
+      this.current.config.monthlyTotalCents,
+      initialValueCents,
+      scenarios,
+      performance.contributedCents,
+    );
+    if (rates) this.current = { ...this.current, projection: copy(rates) };
+    return points;
+  }
+
+  exportBackup(): GlobalState {
+    return this.state;
+  }
+
+  private evaluate(): V3Evaluation | null {
+    if (!this.evaluation) return null;
+    return typeof this.evaluation === 'function' ? this.evaluation(this.current.config.v3) : this.evaluation;
+  }
+
+  private transition(id: string, change: (operation: GlobalOperation) => GlobalOperation): GlobalOperation {
+    const index = this.current.operations.findIndex(operation => operation.id === id);
+    if (index < 0) throw new Error(`Global operation not found: ${id}`);
+    const previous = this.current.operations[index]!;
+    const operation = change(previous);
+    if (operation === previous) return copy(previous);
+    const operations = [...this.current.operations];
+    operations[index] = operation;
+    let next: GlobalState = { ...this.current, operations };
+    if (operation.planId) next = this.plans.refresh(next, operation.planId);
+    this.current = next;
+    return copy(operation);
+  }
+}

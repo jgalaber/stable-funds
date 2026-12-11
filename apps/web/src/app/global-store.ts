@@ -1,0 +1,118 @@
+import { Injectable, computed, signal } from '@angular/core';
+import { GlobalWorkspace } from '@stable-funds/application/global';
+import type { ExecutionInput, GlobalBlock, GlobalDashboard, Instrument, InstrumentInput, ProjectionPoint, ProjectionScenario } from '@stable-funds/global';
+import { errorMessage, type Resource } from './store';
+
+const empty = <T>(): Resource<T> => ({ data: null, loading: false, error: null });
+
+@Injectable({ providedIn: 'root' })
+export class GlobalStore {
+  private workspace: GlobalWorkspace | null = null;
+  readonly startup = signal<'opening' | 'ready' | 'error'>('opening');
+  readonly startupError = signal('');
+  readonly dashboard = signal<Resource<GlobalDashboard>>(empty());
+  readonly instruments = signal<readonly Instrument[]>([]);
+  readonly projection = signal<readonly ProjectionPoint[]>([]);
+  readonly projectionScenario = signal<ProjectionScenario>({ pessimistic: null, median: null, optimistic: null });
+  readonly config = computed(() => this.dashboard().data?.config ?? null);
+  readonly busy = signal(false);
+  private planRefreshQueued = false;
+  readonly notice = signal('');
+  readonly mutationError = signal('');
+
+  async initialize(): Promise<void> {
+    if (this.workspace || this.busy()) return;
+    this.startup.set('opening'); this.startupError.set(''); this.busy.set(true);
+    try {
+      this.workspace = await GlobalWorkspace.open();
+      this.refresh();
+      this.startup.set('ready');
+    } catch (error) {
+      this.startupError.set(errorMessage(error)); this.startup.set('error');
+    } finally { this.busy.set(false); }
+  }
+
+  refresh(): void {
+    if (!this.workspace) return;
+    this.dashboard.update(resource => ({ ...resource, loading: true, error: null }));
+    try {
+      const service = this.workspace.service;
+      const dashboard = service.getDashboard();
+      this.dashboard.set({ data: dashboard, loading: false, error: null });
+      this.instruments.set(service.listInstruments());
+      this.projection.set(service.getProjection());
+      this.projectionScenario.set(service.exportBackup().projection);
+    } catch (error) {
+      this.dashboard.update(resource => ({ ...resource, loading: false, error: errorMessage(error) }));
+    }
+  }
+
+  updateMonthlyTotal(cents: number): Promise<boolean> {
+    return this.run(service => service.updateMonthlyTotal(cents), 'Aportación mensual global guardada. Los planes ya creados conservan sus importes.');
+  }
+  createMonthlyPlan(month?: string): Promise<boolean> {
+    return this.run(service => service.createMonthlyPlan(month), 'Plan mensual preparado. Ninguna operación se ha enviado ni ejecutado.');
+  }
+  saveInstrument(input: InstrumentInput): Promise<boolean> {
+    return this.run(service => service.saveInstrument(input), 'Instrumento guardado en este navegador. Revise sus datos antes de registrar operaciones.');
+  }
+  submitOperation(id: string, input: ExecutionInput): Promise<boolean> {
+    return this.run(service => service.submitOperation(id, input), 'Operación marcada como enviada. El envío no equivale a una ejecución.');
+  }
+  confirmOperation(id: string, input: ExecutionInput): Promise<boolean> {
+    return this.run(service => service.confirmOperation(id, input), 'Ejecución añadida al historial. El importe pendiente se ha recalculado.');
+  }
+  cancelOperation(id: string, reason: string): Promise<boolean> {
+    return this.run(service => service.cancelOperation(id, reason), 'Operación cancelada. El historial anterior se conserva.');
+  }
+  failOperation(id: string, reason: string): Promise<boolean> {
+    return this.run(service => service.failOperation(id, reason), 'Operación marcada como fallida. El motivo queda registrado.');
+  }
+  recordValuation(input: { block: GlobalBlock; amountCents: number; effectiveAt: string }): Promise<boolean> {
+    return this.run(service => service.recordValuation(input), 'Valoración fechada guardada. Los pesos y desviaciones se han recalculado.');
+  }
+  confirmAnnualReview(year?: number): Promise<boolean> {
+    return this.run(service => service.confirmAnnualReview(year), 'Revisión anual convertida en operaciones pendientes. No se ha enviado ni vendido nada automáticamente.');
+  }
+
+  saveProjection(rates: ProjectionScenario): Promise<boolean> {
+    return this.run(service => service.getProjection(rates), 'Escenarios de proyección guardados. No son una predicción ni una simulación Monte Carlo.');
+  }
+
+  exportJson(): string { return this.requireWorkspace().exportJson(); }
+  importJson(text: string): Promise<boolean> {
+    return this.runWorkspace(workspace => workspace.importJson(text), 'Copia global restaurada y validada en este navegador.');
+  }
+  reload(): Promise<boolean> {
+    return this.runWorkspace(workspace => workspace.reload(), 'Datos globales recargados desde IndexedDB.');
+  }
+
+  async refreshCurrentPlan(): Promise<void> {
+    const plan = this.dashboard().data?.plan;
+    if (!plan) return;
+    if (this.busy()) { this.planRefreshQueued = true; return; }
+    await this.runWorkspace(workspace => workspace.mutate(service => service.refreshPlan(plan.id)), '');
+  }
+
+  private requireWorkspace(): GlobalWorkspace {
+    if (!this.workspace) throw new Error('El almacenamiento local global todavía no está disponible.');
+    return this.workspace;
+  }
+  private run(work: (service: GlobalWorkspace['service']) => unknown, notice: string): Promise<boolean> {
+    return this.runWorkspace(workspace => workspace.mutate(work), notice);
+  }
+  private async runWorkspace(work: (workspace: GlobalWorkspace) => Promise<unknown>, notice: string): Promise<boolean> {
+    if (this.busy() || !this.workspace) return false;
+    this.busy.set(true); this.notice.set(''); this.mutationError.set('');
+    try {
+      await work(this.workspace);
+      this.refresh();
+      this.notice.set(notice);
+      return true;
+    } catch (error) { this.mutationError.set(errorMessage(error)); return false; }
+    finally {
+      this.busy.set(false);
+      if (this.planRefreshQueued) { this.planRefreshQueued = false; void this.refreshCurrentPlan(); }
+    }
+  }
+}

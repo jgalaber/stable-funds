@@ -1,0 +1,11 @@
+{
+  "name": "@stable-funds/global",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./types": "./src/types.ts" },
+  "dependencies": {
+    "@stable-funds/contracts": "workspace:*",
+    "@stable-funds/domain": "workspace:*"
+  }
+}

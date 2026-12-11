@@ -23,6 +23,20 @@ No confundir tres archivos: mercado JSON/CSV alimenta precios; copia JSON restau
 
 DCA limita el riesgo de **cada nueva aportación**, no obliga a mantener un 25 % de la cartera total en efectivo. Aportes elevan patrimonio, no rentabilidad. Los importes de planes son aproximaciones con proxies de índices; no valores liquidativos reales, costes garantizados ni asesoramiento.
 
+## Plan global paso a paso
+
+El área principal es el libro global `GLOBAL_PORTFOLIO_V1`, separado de las carteras V3. Cada plan mensual reparte la aportación en cinco bloques con pesos fijos: Núcleo V3 60 %, Stock picking 18 %, Salud 10 %, Oro 10 % y Bitcoin 2 %. La aportación se configura en **Instrumentos**; los planes ya preparados conservan su importe.
+
+- **Preparar un plan no envía dinero ni órdenes.** Cada paso pasa por Pendiente → Enviado → ejecutado (total o parcial) → Liquidado. «Enviado» no cuenta como realizado. Cancelar o marcar fallida pide un motivo y conserva el historial; corregir un paso liquidado añade un registro, no reescribe los anteriores.
+- **Sin instrumento no hay orden ejecutable.** Un bloque sin instrumento configurado e ISIN confirmado queda pendiente con un aviso. Sin datos de mercado actuales no se calcula el reparto del núcleo V3 y el paso queda pendiente sin orden; no se estima.
+- **Los datos nuevos revisan sólo lo pendiente.** Al llegar una nueva sesión de mercado se recalculan los pasos pendientes del plan; los enviados o ejecutados se conservan como compromisos.
+- **Fechas de ejecución.** No se puede marcar enviado ni registrar una ejecución con fecha anterior a la mínima del paso ni con fecha futura.
+- **Stock picking:** hasta elegir una acción, su parte queda como reserva acumulada; no se inventa una compra.
+- **Patrimonio y pesos** necesitan una valoración por bloque. Sin ella se muestra «No disponible», nunca cero. Un plan cuenta como dinero aportado desde el primer día de su mes; antes sólo suma lo que ya hayas ejecutado de él. El patrimonio es el valor de los bloques más lo pendiente de invertir y la reserva de stock picking de los planes de meses ya empezados.
+- **Revisión anual:** sólo crea operaciones pendientes a partir de las desviaciones; no vende ni envía nada y avisa del fiscal cuando corresponde.
+- **Proyecciones:** usan tasas anuales que tú fijas; no son una predicción ni una simulación Monte Carlo.
+- **Copias** (`/global/datos`): el JSON global es distinto de la copia de las carteras V3. Restaurar reemplaza el libro global tras validar el archivo y no toca las carteras V3. Exporta también la copia V3 desde **Carteras V3 → Datos**.
+
 ## Datos: copia completa y restauración
 
 1. Entra en Datos y **exporta JSON**. Guarda el archivo fuera del navegador, en un lugar privado; contiene información financiera y no está cifrado por la aplicación.

@@ -1,9 +1,12 @@
-import { ASSETS, type AllocationDto, type ContributionPreviewDto, type CorePolicy, type DataStatus, type GuidanceDto, type GuidedConfirmationInput, type GuidedConfirmationResult, type LedgerEditInput, type LedgerInput, type MarketRow, type NavPoint, type Page, type PerformanceDto, type PlanDto, type Portfolio, type PortfolioConfigInput, type PositionsCents, type SignalDto, type SummaryDto, type WeightsBps, type StrategyEngine } from '@stable-funds/contracts';
+import { ASSETS, type AllocationDto, type ContributionPreviewDto, type CorePolicy, type DataStatus, type GuidanceDto, type GuidedConfirmationInput, type GuidedConfirmationResult, type LedgerEditInput, type LedgerInput, type MarketRow, type NavPoint, type Page, type PerformanceDto, type PlanDto, type Portfolio, type PortfolioConfigInput, type PositionsCents, type SignalDto, type StrategyConfig, type SummaryDto, type WeightsBps, type StrategyEngine } from '@stable-funds/contracts';
 import { DEFAULT_CONFIG, createStrategyConfig, isNasdaq15Config, allocateCents, calculateContribution, buildTransferPlan, calculateMetrics, decide, initialState, buildGuidance, sha256 } from '@stable-funds/domain';
 import { replay as simulate, configHash } from '@stable-funds/backtest';
 import type { ConfigurationRevision, DatasetAudit, LedgerRecord, Repository, StoredRun, StoredSnapshot } from '@stable-funds/contracts/repository';
+import { GLOBAL_PORTFOLIO_ID } from '@stable-funds/global';
 import { ApplicationError } from './errors.js';
+import type { V3Evaluation } from './v3.js';
 export { ApplicationError } from './errors.js';
+export type { V3Evaluation } from './v3.js';
 export type * from '@stable-funds/contracts/repository';
 const hash = (value: unknown): string => {
   const normalize = (item: unknown): unknown => Array.isArray(item) ? item.map(normalize) : item !== null && typeof item === 'object' ? Object.fromEntries(Object.entries(item).sort(([a],[b]) => a.localeCompare(b)).map(([key,entry]) => [key,normalize(entry)])) : item;
@@ -70,6 +73,19 @@ export class PortfolioService {
     const expected = this.repository.latestExpectedSession(this.now().toISOString());
     return {status:!last ? 'UNAVAILABLE' : last.synthetic ? 'SYNTHETIC' : last.session < (expected ?? last.session) || error ? 'STALE' : 'CURRENT',lastSession:last?.session ?? null,sources:[...new Set(rows.map(row => row.source))],errors:error ? [error] : [],warnings:[...new Set(this.repository.datasetAudits().flatMap(audit => audit.warnings))],lastJob:job};
   }
+  evaluateV3(config: StrategyConfig): V3Evaluation {
+    const portfolio: Portfolio = { id: GLOBAL_PORTFOLIO_ID, name: 'Global portfolio V3', mode: 'MANUAL', config, configHash: configHash(config), createdAt: this.now().toISOString(), synthetic: false };
+    const { stored, signal } = this.computeGlobalStrategy(portfolio, config);
+    const status = this.marketStatus().status;
+    return {
+      asOf: stored?.session ?? null,
+      target: stored?.state.lastTarget ?? null,
+      signal,
+      executionNotBefore: stored ? this.repository.nextSession(stored.session) : null,
+      nextContributionSession: stored ? this.repository.nextContributionSession(stored.session) : null,
+      dataStatus: !stored || status === 'UNAVAILABLE' || status === 'SYNTHETIC' ? 'UNAVAILABLE' : status,
+    };
+  }
   summary(id: string): SummaryDto {
     const portfolio = this.portfolio(id), stored = this.repository.latestSnapshot(id), result = this.repository.result(id);
     const manual = portfolio.mode === 'MANUAL' ? this.manualPosition(id) : null;
@@ -106,8 +122,9 @@ export class PortfolioService {
     this.globalStrategies.set(portfolio.id, { rows, revisions, audits, expectedSession, result });
     return result;
   }
-  private computeGlobalStrategy(portfolio: Portfolio): GlobalStrategy {
+  private computeGlobalStrategy(portfolio: Portfolio, injectedConfig?: StrategyConfig): GlobalStrategy {
     const now = this.now().toISOString();
+    const injectedRevision = injectedConfig ? { config: injectedConfig, configHash: portfolio.configHash } : null;
     const rows = this.repository.marketRows();
     if (!rows.length || rows.some(row => row.synthetic !== portfolio.synthetic)) return {stored:null,signal:null};
     const expectedSession = this.repository.latestExpectedSession(now);
@@ -116,11 +133,11 @@ export class PortfolioService {
     if (!evaluated.length) return {stored:null,signal:null};
     const first = evaluated[0]!.session;
     const preceding = portfolio.synthetic ? [] : this.repository.marketSnapshots(now,'RESEARCH_PERMISSIVE').filter(snapshot => snapshot.session < first);
-    const configurations = this.repository.configurations(portfolio.id);
+    const configurations = injectedRevision ? [] : this.repository.configurations(portfolio.id);
     let state = {...initialState(),athUsd:Math.max(0,...this.repository.datasetAudits().filter(audit => audit.firstSession === rows[0]!.session).map(audit => audit.initialAthUsd ?? 0))};
     let stored: StoredSnapshot | null = null, signal: SignalDto | null = null;
     for (const snapshot of [...preceding,...evaluated]) {
-      const revision = configurations.filter(item => item.effectiveSession <= snapshot.session).at(-1) ?? configurations[0]!;
+      const revision = injectedRevision ?? configurations.filter(item => item.effectiveSession <= snapshot.session).at(-1) ?? configurations[0]!;
       const decision = decide(state,snapshot,revision.config); state = decision.state;
       if (snapshot.session < first) continue;
       stored = {portfolioId:portfolio.id,session:snapshot.session,configHash:revision.configHash,sourceRevision:snapshot.sourceRevision,state,snapshot,estimatedVolatility:decision.estimatedVolatility,simulationState:{mode:'MANUAL'},nav:null};

@@ -240,6 +240,9 @@ importers:
       '@stable-funds/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@stable-funds/global':
+        specifier: workspace:*
+        version: link:../../packages/global
       rxjs:
         specifier: 7.8.2
         version: 7.8.2
@@ -286,6 +289,9 @@ importers:
       '@stable-funds/domain':
         specifier: workspace:*
         version: link:../domain
+      '@stable-funds/global':
+        specifier: workspace:*
+        version: link:../global
       '@stable-funds/infrastructure':
         specifier: workspace:*
         version: link:../infrastructure
@@ -330,6 +336,15 @@ importers:
         specifier: workspace:*
         version: link:../infrastructure
 
+  packages/global:
+    dependencies:
+      '@stable-funds/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@stable-funds/domain':
+        specifier: workspace:*
+        version: link:../domain
+
   packages/infrastructure:
     dependencies:
       '@stable-funds/contracts':
@@ -338,6 +353,9 @@ importers:
       '@stable-funds/domain':
         specifier: workspace:*
         version: link:../domain
+      '@stable-funds/global':
+        specifier: workspace:*
+        version: link:../global
 
 packages:
 

@@ -8,7 +8,7 @@ import { ResourceStateComponent } from './resource-state';
   imports: [RouterLink, MoneyPipe, RatioPipe, DayPipe, ResourceStateComponent],
   template: `
     <header class="page-heading"><div><p class="eyebrow">DECISIONES AUDITABLES</p><h1>Señales y planes</h1><p>Un cambio de objetivo no es una orden ejecutada.</p></div></header>
-    <section class="panel"><div class="section-heading"><h2>Planes de traspaso</h2><a routerLink="/movimientos" class="text-link">Ir al libro de movimientos →</a></div>
+    <section class="panel"><div class="section-heading"><h2>Planes de traspaso</h2><a routerLink="/carteras/movimientos" class="text-link">Ir al libro de movimientos →</a></div>
       <app-resource-state [loading]="store.plans().loading" [error]="store.plans().error" />
       @if (store.plans().data; as plans) {
         @for (plan of plans; track plan.id) {
