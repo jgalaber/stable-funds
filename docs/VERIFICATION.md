@@ -6,7 +6,7 @@ La sección «Ejecución observada» registra únicamente lo ejercitado en esta 
 
 | Comprobación | Resultado observado |
 |---|---|
-| `pnpm test` | 181 pruebas aprobadas en 17 archivos; incluye persistencia IndexedDB emulada, abort/rollback, conflictos y preservación exacta del feed incremental |
+| `pnpm test` | 182 pruebas aprobadas en 17 archivos; incluye persistencia IndexedDB emulada, abort/rollback, conflictos, preservación exacta del feed incremental y reemplazo de mercado sólo sin carteras |
 | `pnpm build` | TypeScript y Angular de producción correctos; bundle inicial 507,87 kB, Rendimiento lazy |
 | `pnpm smoke` | Contabilidad SYNTHETIC, idempotencia, rollback, JSON/CSV y CLI correctos |
 | Docker Compose aislado | Solo nginx/web, healthy; imagen final sin Node, sin datos privados |

@@ -47,16 +47,23 @@ export class BrowserWorkspace {
       const value: unknown = text.trimStart().startsWith('# stable-funds-dataset-v1 ') ? importDatasetCsv(text) : JSON.parse(text);
       if (value && typeof value === 'object' && ('schemaVersion' in value && value.schemaVersion === 'V3_N15_RESEARCH_V1' || 'expectedTargets' in value || 'frozenTargets' in value)) throw new ApplicationError('RESEARCH_ONLY_DATA', 'El JSON N15 congelado es solo investigación y no se puede importar como mercado operativo');
       const { dataset, restrictedSessions } = validateOperationalDataset(value);
-      const candidate = this.repository.fork();
+      let candidate = this.repository.fork();
       const previous = new Map(candidate.marketRows().map(row => [row.session, row]));
       const prices = ['ndxCloseUsd', 'worldEur', 'sp500Eur', 'nasdaqEur', 'worldTrendEur', 'cashIndexEur'] as const;
+      let replaceEmptyMarket = false;
       for (const row of dataset.rows) {
         const overlap = previous.get(row.session);
         if (overlap && (overlap.synthetic !== row.synthetic || prices.some(key => {
           const left = overlap[key], right = row[key];
           return left === undefined || right === undefined ? left !== right : Math.abs(left - right) > 1e-12 * Math.max(1, Math.abs(left));
-        }))) throw new ApplicationError('ADJUSTMENT_REBASE_REQUIRED', 'El histórico solapado tiene precios o ajustes distintos. No se ha modificado el mercado ni las carteras; usa un backup coherente completo para reemplazar el histórico');
+        }))) {
+          if (candidate.listPortfolios().length) throw new ApplicationError('ADJUSTMENT_REBASE_REQUIRED', 'El histórico solapado tiene precios o ajustes distintos. No se ha modificado el mercado ni las carteras; usa un backup coherente completo para reemplazar el histórico');
+          replaceEmptyMarket = true;
+          break;
+        }
       }
+      // Without portfolios there is no financial history to rebase; discard superseded captures too.
+      if (replaceEmptyMarket) candidate = new LocalRepository();
       const id = sha256(JSON.stringify(dataset));
       const audit: DatasetAudit = { id, createdAt: new Date().toISOString(), payload: dataset, warnings: dataset.warnings, firstSession: dataset.rows[0]!.session, initialAthUsd: dataset.initialAthUsd, coveredSessions: dataset.rows.map(row => row.session), restrictedSessions };
       const service = new PortfolioService(candidate);

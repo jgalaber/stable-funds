@@ -112,6 +112,20 @@ describe('durable browser workspace', () => {
     expect(stores).toContain('personal'); expect(stores).toContain('meta'); expect(stores).not.toContain('market');
   });
 
+  it('replaces revised market captures only when no portfolio history exists', async () => {
+    const workspace = await BrowserWorkspace.open();
+    await workspace.importMarket(JSON.stringify(dataset(2)));
+    const replacement = dataset(3); replacement.rows[0]!.worldEur += 1;
+    await workspace.importMarket(JSON.stringify(replacement));
+    expect(contents(workspace).market.rows).toEqual(replacement.rows);
+    expect(contents(workspace).market.audits).toHaveLength(1);
+    await personal(workspace);
+    const protectedMarket = contents(workspace);
+    replacement.rows[0]!.worldEur += 1;
+    await expect(workspace.importMarket(JSON.stringify(replacement))).rejects.toMatchObject({ code: 'ADJUSTMENT_REBASE_REQUIRED' });
+    expect(contents(workspace)).toEqual(protectedMarket);
+  });
+
   it('accepts standard provenance CSV, keeps matching overlap and rejects a rebased or frozen N15 market atomically', async () => {
     const workspace = await BrowserWorkspace.open(); await personal(workspace);
     await workspace.importMarket(exportDatasetCsv(dataset(2)));
