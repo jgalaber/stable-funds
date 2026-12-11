@@ -1,0 +1,35 @@
+node_modules/
+dist/
+.angular/
+data/
+.env
+coverage/
+*.sqlite*
+reports/
+
+# Local secrets, exports and downloaded third-party material stay private.
+.env.*
+!.env.example
+.DS_Store
+*.log
+*.pem
+*.key
+*.zip
+*.response
+*.metadata.json
+/private/
+/captures/
+/screenshots/
+/market.json
+**/engine.cpp
+**/signal.cpp
+
+# User-supplied originals: redistribution rights have not been established.
+/docs/Estrategia_V3_especificacion.md
+/docs/V3_Nasdaq15_Estrategia_Congelada.md
+
+# Local historical evidence may contain third-party data or captures.
+/docs/HISTORICAL_DATA.md
+/docs/HISTORICAL_VALIDATION.md
+/docs/IMPLEMENTATION_REVIEW.md
+/docs/FULL_REVIEW_2026-12-10.md

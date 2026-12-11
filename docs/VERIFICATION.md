@@ -1,0 +1,70 @@
+# Verificación del corte estático
+
+La sección «Ejecución observada» registra únicamente lo ejercitado en esta entrega. Las secciones siguientes describen el procedimiento de aceptación, no afirman cobertura adicional. Los informes fechados del runtime anterior no acreditan el corte estático.
+
+## Ejecución observada — 11/12/2026
+
+| Comprobación | Resultado observado |
+|---|---|
+| `pnpm test` | 179 pruebas aprobadas en 17 archivos; incluye persistencia IndexedDB emulada, abort/rollback y conflictos |
+| `pnpm build` | TypeScript y Angular de producción correctos; bundle inicial 507,87 kB, Rendimiento lazy |
+| `pnpm smoke` | Contabilidad SYNTHETIC, idempotencia, rollback, JSON/CSV y CLI correctos |
+| Docker Compose aislado | Solo nginx/web, healthy; imagen final sin Node, sin datos privados |
+| HTTP nginx | `/health` 200; `/api/v1/portfolios`, `/market.json` ausente, `/data/browser-backup.json` y `/.env` 404 |
+| Migración read-only | Una cartera PAPER, cero hechos MANUAL y 6.982 sesiones exportadas a `data/browser-backup.json`; sin credenciales |
+| Proveedores reales | `download --start 2026-12-09 --end 2026-12-10` obtuvo dos cierres no sintéticos; importados localmente y cierre visible 10/12 |
+| Navegador bajo CSP de nginx | Alta MANUAL N15 con aporte planificado de 1.000 EUR; conservada tras recarga; aporte de prueba 1.000 EUR, solicitud 750 EUR y confirmación vinculada 740 EUR |
+| Portabilidad en navegador | JSON/CSV generados por sus botones; versión inválida rechazada; reemplazo por espacio vacío y restauración del JSON exportado conservan exactamente todos los inputs, salvo timestamp de exportación |
+| Concurrencia real | Dos pestañas: segundo cambio rechazado por revisión; recarga muestra el primer importe guardado (501 EUR), no el segundo (502 EUR) |
+| Interfaz | Cuatro curvas históricas, 6.983 sesiones comunes tras actualizar; escritorio y móvil de 390 px sin desbordamiento de página; consola sin errores ni recursos `/api/` |
+| Actualización automática al abrir | El coordinador comprobó en navegador GET `market.json` con 404 y conservación de la cartera PAPER; no acredita un feed publicado |
+| CLI N15 original | 6.955 sesiones; patrimonio final 1.250.607,96 EUR, CAGR 11,2856 %, drawdown −28,4047 %, sin cambios respecto al resultado anterior documentado |
+
+Las operaciones MANUAL y cambios concurrentes anteriores se hicieron únicamente en el origen nginx temporal de verificación, no en la cartera migrada del origen local. La SQLite original y `.env` se conservaron. La réplica N15 congelada sigue sin constituir una auditoría independiente del motor.
+
+No se ejecutó despliegue remoto/GitHub Pages ni se activó publicación diaria del feed. Cuotas y abort se verificaron en la suite con IndexedDB emulada, no provocando falta de disco real. El navegador no ejecuta tareas con la ventana cerrada; no se implementó Service Worker/PWA ni se atribuye al navegador un cron fiable.
+
+
+## Gate automatizado del coordinador
+
+```bash
+node scripts/check-runtime.mjs
+pnpm install --frozen-lockfile
+pnpm build
+pnpm test
+pnpm smoke
+docker compose config --quiet
+docker compose build web
+```
+
+- `build`: TypeScript y bundle Angular de producción; detectar imports Node en runtime web.
+- `test`: regresiones financieras y de persistencia/contratos disponibles, sin confundir existencia de suite con cobertura completa.
+- `smoke`: repositorio portable real en memoria + `PortfolioService`/motor único, contabilidad plana SYNTHETIC, idempotencia/rollback, backup JSON completo, validación/restauración con reconstrucción, CSV seguro y CLI backtest real. Sin cuentas, API, procesos residentes ni SQLite operativo. No necesita red ni datos privados.
+- Docker: solo `web`; dist público, sin backend/volúmenes/credenciales. La healthcheck solo prueba servicio de estáticos.
+
+El smoke Node **no verifica IndexedDB ni durabilidad real de navegador**. Tampoco acredita datos históricos/proveedores/licencias ni paridad N15 independiente.
+
+## Navegador real: aceptación end-to-end
+
+Usar un perfil/origen aislado y datasets verificados; nunca reemplazar datos personales para probar. Debe comprobarse:
+
+1. Primer inicio sin login y sin requests a API; Datos accesible sin cartera. Fallo de IndexedDB visible/reintentable, sin fallback volátil.
+2. Alta MANUAL/PAPER/N15, ajustes prospectivos, guía, gráficos y Rendimiento sin recalcular comparadores en cada resumen.
+3. Importación de MarketDataset real con procedencia, error si N15 research se intenta usar como mercado diario; datos insuficientes/antiguos no crean señal nueva.
+4. Mutar, cerrar/reabrir y recargar: persistencia IndexedDB de configuración/libro/mercado. Fallo de cuota/abort no informa éxito ni deja cambios solo en memoria.
+5. Dos pestañas escribiendo: detectar conflicto, recargar y no perder silenciosamente una actualización.
+6. Exportar JSON, comprobar que no contiene secretos, restaurar tras confirmación en otro origen/perfil y reconciliar todas las carteras, revisiones, libro y datos de mercado. JSON inválido o versión desconocida no cambia nada.
+7. CSV correctamente escapado/neutralizado, claramente no restaurable. Restauración JSON reemplaza, no fusiona.
+8. Al abrir, después de cargar IndexedDB, intento automático GET `market.json` relativo a baseURI; 404/error muestra aviso y conserva inputs y mercado previo. Reintento manual desde Datos. Ningún POST/subida de datos personales. Subruta y refresco de ruta funcionan.
+9. CSP en el host real, consola sin scripts inline bloqueados, estilos/gráficos funcionales. No atribuir a GitHub Pages los headers de nginx.
+10. Borrar almacenamiento solo en perfil de pruebas y recuperar desde JSON externo; cambio de origen no comparte datos mágicamente.
+
+## Contenedor/hosting
+
+Con la imagen construida: abrir la web, `/health` devuelve `status:ok`, `/api` y `/api/*` dan 404 y ningún endpoint financiero existe. Revisar headers reales, dist sin backups/datos privados y contexto Docker excluido. Si se publica feed, comprobar su procedencia y que contiene solo mercado generado; autorización de redistribución es un requisito separado de la validación técnica.
+
+## Herramientas y migración
+
+Con inputs propios verificados: `pnpm worker help`, `download`, `n15-import`, `backtest`. Descargar puede fallar por disponibilidad/cobertura/discrepancias, nunca sustituir con fixtures. Para migración usar copia privada de una SQLite antigua, comparar hash/estado original antes/después, importar el JSON y reconciliar inputs; no exportar cuentas/sesiones. No ejecutar una migración sobre DB real como parte de una prueba automática genérica.
+
+Los informes históricos permanecen exclusivamente en la copia local y no se distribuyen por derechos de datos/procedencia no verificados; no son precios nuevos ni pruebas actuales. Los [límites N15](NASDAQ15.md#límites-de-auditoría-y-evolución) se documentan sin esos artefactos. La réplica con `frozenTargets` no demuestra independientemente señales del motor.

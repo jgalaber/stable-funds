@@ -1,0 +1,7 @@
+{
+  "name": "@stable-funds/infrastructure",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./market": "./src/market/index.ts", "./local": "./src/local.ts", "./browser": "./src/browser.ts" },
+  "dependencies": { "@stable-funds/contracts": "workspace:*", "@stable-funds/domain": "workspace:*" }
+}

@@ -1,0 +1,1 @@
+{"name":"@stable-funds/contracts","version":"1.0.0","private":true,"type":"module","exports":{".":"./src/index.ts","./repository":"./src/repository.ts","./local":"./src/local.ts"}}

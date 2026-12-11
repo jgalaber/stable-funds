@@ -1,0 +1,13 @@
+{
+  "name": "@stable-funds/application",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./browser": "./src/browser.ts", "./local": "./src/local.ts" },
+  "dependencies": {
+    "@stable-funds/contracts": "workspace:*",
+    "@stable-funds/domain": "workspace:*",
+    "@stable-funds/backtest": "workspace:*",
+    "@stable-funds/infrastructure": "workspace:*"
+  },
+  "devDependencies": { "fake-indexeddb": "6.2.9" }
+}

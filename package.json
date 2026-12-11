@@ -1,0 +1,29 @@
+{
+  "name": "stable-funds",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.28.0",
+  "engines": {
+    "node": ">=26.15.0 <27"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "tsc --noEmit",
+    "build": "pnpm typecheck && pnpm --filter @stable-funds/web build",
+    "worker": "tsx apps/worker/src/main.ts",
+    "web": "pnpm --filter @stable-funds/web start",
+    "smoke": "tsx scripts/smoke.ts",
+    "migrate:local": "tsx scripts/migrate-local.ts"
+  },
+  "devDependencies": {
+    "typescript": "6.0.3",
+    "tsx": "4.23.15",
+    "vitest": "5.1.2",
+    "@types/node": "26.6.11",
+    "@stable-funds/application": "workspace:*",
+    "@stable-funds/infrastructure": "workspace:*",
+    "@stable-funds/fixtures": "workspace:*",
+    "@stable-funds/contracts": "workspace:*"
+  }
+}

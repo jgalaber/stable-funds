@@ -1,0 +1,11 @@
+{
+  "name": "@stable-funds/worker",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@stable-funds/infrastructure": "workspace:*",
+    "@stable-funds/backtest": "workspace:*",
+    "@stable-funds/domain": "workspace:*",
+    "@stable-funds/contracts": "workspace:*"
+  }
+}

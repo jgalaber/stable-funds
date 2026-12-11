@@ -1,0 +1,38 @@
+name: Integration
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: integration-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+      - name: Install exact pnpm
+        run: npm install --global pnpm@12.28.0
+      - name: Check runtime
+        run: node scripts/check-runtime.mjs
+      - name: Install frozen dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Typecheck and Angular production build
+        run: pnpm build
+      - name: Financial and browser persistence tests
+        run: pnpm test
+      - name: Offline financial and portable JSON smoke
+        run: pnpm smoke
+      - name: Validate static-only compose model
+        run: docker compose config --quiet
+      - name: Build static image without private build context
+        run: docker compose build web
