@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MarketRow, StrategyConfig } from '@stable-funds/contracts';
-import { calculateMetrics, DEFAULT_CONFIG, initialState } from '@stable-funds/domain';
+import { calculateMetrics, DEFAULT_CONFIG, NASDAQ15_CONFIG, initialState } from '@stable-funds/domain';
 import { createSyntheticMarketRows } from '@stable-funds/fixtures';
 import { isCompleteMonthEnd } from '@stable-funds/infrastructure/market';
 import { auditReferences, COMPARISON_STRATEGIES, compareStrategies, configHash, EXECUTION_MODELS, exportBacktestCsv, exportBacktestJson, exportComparisonCsv, exportExecutionsCsv, replay, type ReplayOptions } from './index.js';
@@ -53,6 +53,19 @@ describe('deterministic replay uses the shared decision and accounting engine', 
     expect(result.nav.at(-1)!.positions.NASDAQ).toBeGreaterThan(result.nav.at(-1)!.positions.WORLD);
     expect(result.executions.filter(item => item.kind === 'REBALANCE').length).toBe(2);
     expect(result.executions.filter(item => item.kind.startsWith('SELL:')).length).toBe(1);
+  });
+
+  it.each([['WORLD_BH', 'WORLD'], ['SP500_BH', 'SP500'], ['NASDAQ_BH', 'NASDAQ']] as const)('opens %s fully in its benchmark asset under N15 configuration', (strategy, asset) => {
+    const result = replay(createSyntheticMarketRows({ sessions: 45 }), { ...options, strategy, config: NASDAQ15_CONFIG });
+    expect(result.nav[0]!.positions[asset]).toBe(500000);
+    expect(result.nav[0]!.positions.CASH).toBe(0);
+    expect(result.simulationState.target[asset]).toBe(10000);
+    expect(result.metrics.finalEquityCents).not.toBe(result.metrics.contributedCents);
+  });
+
+  it('does not replace the 50/50 control opening with the N15 target', () => {
+    const result = replay(createSyntheticMarketRows({ sessions: 45 }), { ...options, strategy: 'CONTROL_50_50', config: NASDAQ15_CONFIG });
+    expect(result.nav[0]!.positions).toMatchObject({ WORLD: 250000, NASDAQ: 250000, CASH: 0 });
   });
 
   it('constant prices and external flows preserve NAV/TWR and sum capital exactly', () => {

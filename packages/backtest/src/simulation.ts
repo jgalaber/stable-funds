@@ -259,7 +259,7 @@ export function replay(rows: readonly MarketRow[], options: ReplayOptions): Simu
     settlements: settlements.map(item => ({ amountCents: item.amount, remainingSessions: item.due - currentIndex })),
   });
   // N15 opens at the computed frozen allocation, not at the legacy WORLD-only placeholder.
-  if (isNasdaq15Config(configAt(first))) target = frozenTargets.get(first) ?? decide(state, selected[0]!, configAt(first)).target;
+  if (!benchmarkAsset && options.strategy !== 'CONTROL_50_50' && isNasdaq15Config(configAt(first))) target = frozenTargets.get(first) ?? decide(state, selected[0]!, configAt(first)).target;
   // Common fee-free opening. A new signal at this first close still waits until t+1.
   const opening = allocateCents(previousEquity, target);
   cash = opening.CASH;
