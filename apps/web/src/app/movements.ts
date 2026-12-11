@@ -8,6 +8,21 @@ import { PortfolioStore, type Problem } from './store';
 import { MoneyPipe, DayPipe, assets, assetNames, cents, euroInput } from './format';
 import { ResourceStateComponent } from './resource-state';
 import { ConfirmDialogComponent } from './confirm-dialog';
+
+type ViewMode = 'OPERATIONS' | 'AUDIT';
+interface OperationRow {
+  id: string;
+  effectiveAt: string;
+  label: string;
+  from: string;
+  to: string;
+  amountCents: number;
+  status: LedgerRecord['status'];
+  records: readonly LedgerRecord[];
+  contributionCents: number | null;
+  operationPrefix: string | null;
+}
+
 @Component({
   selector: 'app-movements', standalone: true,
   imports: [FormsModule, RouterLink, MoneyPipe, DayPipe, ResourceStateComponent, ConfirmDialogComponent],
@@ -41,14 +56,23 @@ import { ConfirmDialogComponent } from './confirm-dialog';
         </form>
       </section>
     }
-    <section class="panel"><div class="section-heading"><h2 id="ledger-history-title" tabindex="-1">Historial del libro</h2><span class="badge">{{ store.portfolio()?.mode }}</span></div>
+    <section class="panel"><div class="section-heading"><h2 id="ledger-history-title" tabindex="-1">{{ viewMode() === 'OPERATIONS' ? 'Operaciones' : 'Auditoría del libro' }}</h2><div class="ledger-view-actions"><div class="view-toggle" role="group" aria-label="Vista del historial"><button type="button" class="secondary" [class.active]="viewMode() === 'OPERATIONS'" [attr.aria-pressed]="viewMode() === 'OPERATIONS'" (click)="setViewMode('OPERATIONS')">Operaciones</button><button type="button" class="secondary" [class.active]="viewMode() === 'AUDIT'" [attr.aria-pressed]="viewMode() === 'AUDIT'" (click)="setViewMode('AUDIT')">Auditoría</button></div><span class="badge">{{ store.portfolio()?.mode }}</span></div></div>
+      @if (viewMode() === 'OPERATIONS') { <p class="hint">Las aportaciones guiadas muestran el destino del dinero. Solicitudes y confirmaciones vinculadas se presentan como un único traspaso; el libro subyacente no cambia.</p> }
       <app-resource-state [loading]="store.ledger().loading" [error]="store.ledger().error" />
       @if (store.ledger().data; as ledger) {
-        <div class="table-scroll" tabindex="0" role="region" aria-label="Historial de movimientos"><table><caption class="sr-only">Libro auditable con solicitudes y confirmaciones</caption><thead><tr><th scope="col">Fecha</th><th scope="col">Movimiento</th><th scope="col">Activo / Origen</th><th scope="col">Destino</th><th scope="col" class="numeric">Importe / Saldo</th><th scope="col">Estado</th><th scope="col">Detalle</th></tr></thead><tbody>
-          @for (event of visibleLedger(); track event.id) { <tr><th scope="row">{{ event.effectiveAt | day }}</th><td>{{ typeNames[event.type] }}</td><td>{{ event.asset ? names[event.asset] : event.from ? names[event.from] : 'No disponible' }}</td><td>{{ event.to ? names[event.to] : 'No aplica' }}</td><td class="numeric">{{ event.amountCents | money }}</td><td><span class="badge" [class.warning-badge]="event.status === 'PENDING'">{{ event.status === 'PENDING' ? 'Pendiente' : (store.portfolio()?.mode === 'PAPER' ? 'Simulado' : 'Registrado') }}</span></td><td class="audit-cell"><details><summary>Ver registro</summary><dl><dt>ID</dt><dd class="break-anywhere">{{ event.id }}</dd><dt>ISIN</dt><dd>{{ event.isin || 'No registrado' }}</dd><dt>Unidades</dt><dd>{{ event.units || 'No registradas' }}</dd><dt>Solicitud vinculada</dt><dd class="break-anywhere">{{ event.relatedEvent || 'No aplica' }}</dd><dt>Idempotencia</dt><dd class="break-anywhere">{{ event.idempotencyKey }}</dd><dt>Configuración</dt><dd class="break-anywhere">{{ event.configHash }}</dd></dl>@if (store.portfolio()?.mode === 'MANUAL') { <button type="button" class="secondary full ledger-edit-trigger" [id]="'ledger-edit-' + event.id" (click)="openEdit(event)" [disabled]="store.busy()">Editar fecha e importe</button> }</details></td></tr> }
-        </tbody></table></div>
-        @if (ledger.length === 0) { <div class="empty"><h3>No hay movimientos registrados</h3><p>El historial aparecerá cuando registre un hecho en este navegador. El capital planificado no es un ingreso.</p></div> }
-        <div class="pagination"><p>{{ ledger.length }} movimientos · Página {{ page() + 1 }}</p><div><button type="button" class="secondary" (click)="page.set(page() - 1)" [disabled]="page() === 0">Anterior</button><button type="button" class="secondary" (click)="page.set(page() + 1)" [disabled]="(page() + 1) * 10 >= ledger.length">Siguiente</button></div></div>
+        @if (viewMode() === 'OPERATIONS') {
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Operaciones agrupadas"><table><caption class="sr-only">Operaciones agrupadas a partir del libro auditable</caption><thead><tr><th scope="col">Fecha</th><th scope="col">Operación</th><th scope="col">Origen</th><th scope="col">Destino</th><th scope="col" class="numeric">Importe</th><th scope="col">Estado</th><th scope="col">Detalle</th></tr></thead><tbody>
+            @for (operation of visibleOperations(); track operation.id) { <tr><th scope="row">{{ operation.effectiveAt | day }}</th><td>{{ operation.label }}@if (operation.contributionCents !== null) { <small class="operation-total">Total aportado: {{ operation.contributionCents | money }}</small> }</td><td>{{ operation.from }}</td><td>{{ operation.to }}</td><td class="numeric">{{ operation.amountCents | money }}</td><td><span class="badge" [class.warning-badge]="operation.status === 'PENDING'">{{ operation.status === 'PENDING' ? 'Pendiente' : (store.portfolio()?.mode === 'PAPER' ? 'Simulado' : 'Registrado') }}</span></td><td class="audit-cell"><details><summary>Ver operación</summary>@if (operation.contributionCents !== null) { <dl><dt>Aportación total</dt><dd>{{ operation.contributionCents | money }}</dd></dl> }<dl><dt>{{ operation.records.length === 1 ? 'Registro' : 'Registros vinculados' }}</dt>@for (record of operation.records; track record.id) { <dd class="break-anywhere">{{ record.id }} · {{ typeNames[record.type] }}</dd> }@if (operation.operationPrefix) { <dt>Operación guiada</dt><dd class="break-anywhere">{{ operation.operationPrefix }}</dd> }</dl><button type="button" class="secondary full" (click)="openOperationAudit()">{{ store.portfolio()?.mode === 'MANUAL' ? 'Abrir auditoría para editar' : 'Abrir auditoría completa' }}</button></details></td></tr> }
+          </tbody></table></div>
+          @if (operations().length === 0) { <div class="empty"><h3>No hay operaciones registradas</h3><p>El historial aparecerá cuando registre un hecho en este navegador. El capital planificado no es un ingreso.</p></div> }
+          <div class="pagination"><p>{{ operations().length }} operaciones · {{ ledger.length }} registros · Página {{ page() + 1 }}</p><div><button type="button" class="secondary" (click)="page.set(page() - 1)" [disabled]="page() === 0">Anterior</button><button type="button" class="secondary" (click)="page.set(page() + 1)" [disabled]="(page() + 1) * 10 >= operations().length">Siguiente</button></div></div>
+        } @else {
+          <div class="table-scroll" tabindex="0" role="region" aria-label="Historial de movimientos"><table><caption class="sr-only">Libro auditable con solicitudes y confirmaciones</caption><thead><tr><th scope="col">Fecha</th><th scope="col">Movimiento</th><th scope="col">Activo / Origen</th><th scope="col">Destino</th><th scope="col" class="numeric">Importe / Saldo</th><th scope="col">Estado</th><th scope="col">Detalle</th></tr></thead><tbody>
+            @for (event of visibleLedger(); track event.id) { <tr><th scope="row">{{ event.effectiveAt | day }}</th><td>{{ typeNames[event.type] }}</td><td>{{ event.asset ? names[event.asset] : event.from ? names[event.from] : 'No disponible' }}</td><td>{{ event.to ? names[event.to] : 'No aplica' }}</td><td class="numeric">{{ event.amountCents | money }}</td><td><span class="badge" [class.warning-badge]="event.status === 'PENDING'">{{ event.status === 'PENDING' ? 'Pendiente' : (store.portfolio()?.mode === 'PAPER' ? 'Simulado' : 'Registrado') }}</span></td><td class="audit-cell"><details><summary>Ver registro</summary><dl><dt>ID</dt><dd class="break-anywhere">{{ event.id }}</dd><dt>ISIN</dt><dd>{{ event.isin || 'No registrado' }}</dd><dt>Unidades</dt><dd>{{ event.units || 'No registradas' }}</dd><dt>Solicitud vinculada</dt><dd class="break-anywhere">{{ event.relatedEvent || 'No aplica' }}</dd><dt>Idempotencia</dt><dd class="break-anywhere">{{ event.idempotencyKey }}</dd><dt>Configuración</dt><dd class="break-anywhere">{{ event.configHash }}</dd></dl>@if (store.portfolio()?.mode === 'MANUAL') { <button type="button" class="secondary full ledger-edit-trigger" [id]="'ledger-edit-' + event.id" (click)="openEdit(event)" [disabled]="store.busy()">Editar fecha e importe</button> }</details></td></tr> }
+          </tbody></table></div>
+          @if (ledger.length === 0) { <div class="empty"><h3>No hay movimientos registrados</h3><p>El historial aparecerá cuando registre un hecho en este navegador. El capital planificado no es un ingreso.</p></div> }
+          <div class="pagination"><p>{{ ledger.length }} movimientos · Página {{ page() + 1 }}</p><div><button type="button" class="secondary" (click)="page.set(page() - 1)" [disabled]="page() === 0">Anterior</button><button type="button" class="secondary" (click)="page.set(page() + 1)" [disabled]="(page() + 1) * 10 >= ledger.length">Siguiente</button></div></div>
+        }
       }
     </section>
     <app-confirm-dialog #editDialog title="Editar fecha e importe" body="Corrija únicamente los datos del hecho real. El tipo, los activos, ISIN, unidades, identificadores y vínculos permanecen invariables. Al guardar, el libro completo se reordena y revalida cronológicamente; después se recalculan saldos y análisis. Si la corrección es incompatible, no se aplicará." confirmLabel="Guardar fecha e importe" [busy]="store.busy()" [error]="editError()" (confirmed)="submitEdit()" (closed)="clearEdit()">
@@ -71,6 +95,7 @@ export class MovementsComponent {
   readonly store = inject(PortfolioStore); readonly assets = assets; readonly names = assetNames;
   readonly typeNames = { CONTRIBUTION: 'Aportación', VALUATION: 'Valoración', TRANSFER_REQUESTED: 'Traspaso solicitado', TRANSFER_CONFIRMED: 'Traspaso confirmado' };
   readonly page = signal(0); readonly formError = signal('');
+  readonly viewMode = signal<ViewMode>('OPERATIONS');
   readonly editingEvent = signal<LedgerRecord | null>(null);
   readonly editEffectiveAt = signal('');
   readonly editAmount = signal('');
@@ -78,7 +103,46 @@ export class MovementsComponent {
   readonly today = signal(this.madridToday());
   private readonly editDialog = viewChild.required<ConfirmDialogComponent>('editDialog');
   readonly pendingRequests = computed(() => (this.store.ledger().data ?? []).filter(e => e.type === 'TRANSFER_REQUESTED' && e.status === 'PENDING'));
-  readonly visibleLedger = computed(() => [...(this.store.ledger().data ?? [])].sort((a, b) => b.effectiveAt.localeCompare(a.effectiveAt)).slice(this.page() * 10, (this.page() + 1) * 10));
+  readonly sortedLedger = computed(() => [...(this.store.ledger().data ?? [])].sort((a, b) => b.effectiveAt.localeCompare(a.effectiveAt) || a.id.localeCompare(b.id)));
+  readonly visibleLedger = computed(() => this.sortedLedger().slice(this.page() * 10, (this.page() + 1) * 10));
+  readonly operations = computed(() => {
+    const events = this.sortedLedger();
+    const requests = new Map(events.filter(event => event.type === 'TRANSFER_REQUESTED').map(event => [event.id, event]));
+    const guided = new Map<string, LedgerRecord[]>();
+    for (const event of events) {
+      // Presentation only: group by the guided idempotency prefix, never by date or amount.
+      const prefix = /^(guided:[^:]+:\d{4}-\d{2}-\d{2}:(?:INITIAL_INVESTMENT|DCA):[^:]+:)/.exec(event.idempotencyKey)?.[1];
+      if (prefix) guided.set(prefix, [...(guided.get(prefix) ?? []), event]);
+    }
+    const consumed = new Set<string>();
+    const rows: OperationRow[] = [];
+    for (const [prefix, records] of guided) {
+      const contributions = records.filter(event => event.type === 'CONTRIBUTION');
+      const confirmations = records.filter(event => event.type === 'TRANSFER_CONFIRMED');
+      if (!contributions.length || !confirmations.length) continue;
+      const contributionCents = contributions.reduce((sum, event) => sum + event.amountCents, 0);
+      const transferredCents = confirmations.reduce((sum, event) => sum + event.amountCents, 0);
+      records.forEach(event => consumed.add(event.id));
+      for (const confirmation of confirmations.filter(event => event.to !== 'CASH')) {
+        rows.push({ id: confirmation.id, effectiveAt: confirmation.effectiveAt, label: 'Aportación', from: 'Aportación externa', to: confirmation.to ? this.names[confirmation.to] : 'No disponible', amountCents: confirmation.amountCents, status: confirmation.status, records, contributionCents, operationPrefix: prefix });
+      }
+      const cashCents = contributionCents - transferredCents;
+      if (cashCents > 0) rows.push({ id: `${contributions[0].id}:cash`, effectiveAt: contributions[0].effectiveAt, label: 'Aportación', from: 'Aportación externa', to: this.names.CASH, amountCents: cashCents, status: contributions[0].status, records, contributionCents, operationPrefix: prefix });
+    }
+    for (const confirmation of events.filter(event => event.type === 'TRANSFER_CONFIRMED' && !consumed.has(event.id))) {
+      const request = confirmation.relatedEvent ? requests.get(confirmation.relatedEvent) : undefined;
+      if (!request || consumed.has(request.id)) continue;
+      consumed.add(request.id);
+      consumed.add(confirmation.id);
+      rows.push({ id: confirmation.id, effectiveAt: confirmation.effectiveAt, label: 'Traspaso', from: request.from ? this.names[request.from] : 'No disponible', to: request.to ? this.names[request.to] : 'No disponible', amountCents: confirmation.amountCents, status: confirmation.status, records: [request, confirmation], contributionCents: null, operationPrefix: null });
+    }
+    for (const event of events) {
+      if (consumed.has(event.id)) continue;
+      rows.push({ id: event.id, effectiveAt: event.effectiveAt, label: this.typeNames[event.type], from: event.type === 'CONTRIBUTION' ? 'Aportación externa' : event.asset ? this.names[event.asset] : event.from ? this.names[event.from] : 'No disponible', to: event.to ? this.names[event.to] : 'No aplica', amountCents: event.amountCents, status: event.status, records: [event], contributionCents: null, operationPrefix: null });
+    }
+    return rows.sort((a, b) => b.effectiveAt.localeCompare(a.effectiveAt) || a.id.localeCompare(b.id));
+  });
+  readonly visibleOperations = computed(() => this.operations().slice(this.page() * 10, (this.page() + 1) * 10));
   type: LedgerInput['type'] = 'CONTRIBUTION';
   effectiveAt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date());
   asset: Asset = 'CASH'; from: Asset = 'WORLD'; to: Asset = 'CASH';
@@ -92,6 +156,11 @@ export class MovementsComponent {
   }
   private reset(): void { this.amount = ''; this.isin = ''; this.units = ''; this.relatedEvent = ''; this.idempotencyKey = crypto.randomUUID(); this.formError.set(''); }
   changeType(type: LedgerInput['type']): void { this.type = type; this.reset(); }
+  setViewMode(mode: ViewMode): void { this.viewMode.set(mode); this.page.set(0); }
+  openOperationAudit(): void {
+    this.setViewMode('AUDIT');
+    setTimeout(() => document.getElementById('ledger-history-title')?.focus());
+  }
   openEdit(event: LedgerRecord): void {
     if (this.store.busy() || this.store.portfolio()?.mode !== 'MANUAL') return;
     this.today.set(this.madridToday());

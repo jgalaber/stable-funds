@@ -108,6 +108,9 @@ strong, dd { font-variant-numeric: tabular-nums; }
 .panel h2 + p { margin-top: 12px; }
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
 .section-heading .eyebrow { margin-bottom: 6px; }
+.ledger-view-actions, .view-toggle { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.view-toggle button { min-height: 44px; }
+.view-toggle button.active { color: white; background: var(--accent); border-color: var(--accent); }
 .notice { font-size: .85rem; border-radius: 10px; padding: 13px 16px; line-height: 1.65; margin-bottom: 18px; border: 1px solid transparent; overflow-wrap: anywhere; }
 .notice p { margin-top: 5px; }
 .notice strong { display: block; }
@@ -180,6 +183,7 @@ details dd { margin: 0 0 10px; font-size: .78rem; }
 .audit-cell { min-width: 130px; max-width: 300px; }
 .audit-cell details { margin: 0; }
 .audit-cell summary { font-size: .76rem; }
+.operation-total { display: block; margin-top: 4px; color: var(--muted); white-space: nowrap; font-size: .7rem; }
 .pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 20px; margin-top: 10px; border-top: 1px solid var(--line); }
 .pagination p { font-size: .77rem; color: var(--muted); }
 .pagination > div { display: flex; gap: 8px; }
