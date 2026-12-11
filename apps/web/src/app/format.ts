@@ -4,9 +4,14 @@ const numberFormat = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 }
 const euroFormat = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 const euroInputFormat = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
 const percentFormat = new Intl.NumberFormat('es-ES', { style: 'percent', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+export function euros(cents: number): string { return euroFormat.format(cents / 100); }
+export function dayText(value: string): string {
+  const date = new Date(value.length === 10 ? `${value}T12:00:00Z` : value);
+  return Number.isNaN(date.valueOf()) ? 'No disponible' : new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Europe/Madrid' }).format(date);
+}
 @Pipe({ name: 'money', standalone: true })
 export class MoneyPipe implements PipeTransform {
-  transform(value: number | null | undefined): string { return value != null && Number.isFinite(value) ? euroFormat.format(value / 100) : 'No disponible'; }
+  transform(value: number | null | undefined): string { return value != null && Number.isFinite(value) ? euros(value) : 'No disponible'; }
 }
 @Pipe({ name: 'ratio', standalone: true })
 export class RatioPipe implements PipeTransform {
@@ -20,8 +25,9 @@ export class QuantityPipe implements PipeTransform {
 export class DayPipe implements PipeTransform {
   transform(value: string | Date | null | undefined): string {
     if (!value) return 'No disponible';
-    const date = value instanceof Date ? value : new Date(value.length === 10 ? `${value}T12:00:00Z` : value);
-    return Number.isNaN(date.valueOf()) ? 'No disponible' : new Intl.DateTimeFormat('es-ES', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Europe/Madrid' }).format(date);
+    if (value instanceof Date && Number.isNaN(value.valueOf())) return 'No disponible';
+    const date = value instanceof Date ? value.toISOString() : value;
+    return dayText(date);
   }
 }
 export const assets: readonly Asset[] = ['WORLD', 'SP500', 'NASDAQ', 'CASH'];

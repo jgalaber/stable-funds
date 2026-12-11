@@ -47,8 +47,8 @@ import { ConfirmDialogComponent } from './confirm-dialog';
               </select></div>
               <div class="topbar-actions"><a class="button-link" routerLink="/resumen">Cartera global</a><button type="button" class="secondary" (click)="toggleCreate()" [attr.aria-expanded]="showCreate()" aria-controls="new-personal-portfolio" [disabled]="store.busy()">{{ showCreate() ? 'Cerrar alta' : 'Nueva cartera personal' }}</button><button type="button" class="secondary" (click)="store.updateMarket()" [disabled]="store.busy()">{{ store.busy() ? 'Guardando / actualizando…' : 'Actualizar datos' }}</button></div>
             } @else {
-              <div class="portfolio-picker"><span class="topbar-label">Espacio activo</span><strong class="global-workspace-label">GLOBAL_PORTFOLIO_V1</strong></div>
-              <div class="topbar-actions"><a class="button-link" routerLink="/carteras/resumen">Carteras V3</a><a class="button-link" routerLink="/instrumentos">Configurar global</a></div>
+              <div class="portfolio-picker"><span class="topbar-label">Espacio activo</span><strong class="global-workspace-label">Plan global · cartera real</strong></div>
+              <div class="topbar-actions"><a class="button-link legacy-link" routerLink="/carteras/resumen">Carteras V3 antiguas</a></div>
             }
           </header>
           <main id="contenido" class="main-content" tabindex="-1" [attr.aria-busy]="store.busy() || global.busy()">
@@ -111,9 +111,9 @@ export class AppComponent {
   readonly isLegacy = toSignal(this.navigationEvents.pipe(map(event => /^\/(?:carteras|movimientos|senales|rendimiento|ajustes|datos)(?:[/?#]|$)/.test(event.urlAfterRedirects))), { initialValue: /^\/(?:carteras|movimientos|senales|rendimiento|ajustes|datos)(?:[/?#]|$)/.test(this.router.url) });
   readonly isData = toSignal(this.navigationEvents.pipe(map(event => /^\/(?:carteras\/)?datos([?#]|$)/.test(event.urlAfterRedirects))), { initialValue: /^\/(?:carteras\/)?datos([?#]|$)/.test(this.router.url) });
   private readonly globalNavigation = [
-    { path: '/resumen', label: 'Resumen', icon: '◫' }, { path: '/instrumentos', label: 'Instrumentos', icon: '◇' },
+    { path: '/resumen', label: 'Resumen', icon: '◫' }, { path: '/analisis', label: 'Análisis', icon: '▤' },
+    { path: '/instrumentos', label: 'Instrumentos', icon: '◇' },
     { path: '/proyecciones', label: 'Proyección', icon: '↗' }, { path: '/global/datos', label: 'Copias', icon: '⇅' },
-    { path: '/carteras/resumen', label: 'Carteras V3', icon: '▤' },
   ];
   private readonly legacyNavigation = [
     { path: '/carteras/resumen', label: 'Resumen', icon: '◫' }, { path: '/carteras/movimientos', label: 'Movimientos', icon: '↔' },

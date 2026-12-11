@@ -27,6 +27,8 @@ DCA limita el riesgo de **cada nueva aportación**, no obliga a mantener un 25 %
 
 El área principal es el libro global `GLOBAL_PORTFOLIO_V1`, separado de las carteras V3. Cada plan mensual reparte la aportación en cinco bloques con pesos fijos: Núcleo V3 60 %, Stock picking 18 %, Salud 10 %, Oro 10 % y Bitcoin 2 %. La aportación se configura en **Instrumentos**; los planes ya preparados conservan su importe.
 
+**Resumen** muestra una tarjeta individual por acción: importe, instrucciones numeradas y botón de marcaje. Marque primero «Enviado» y, cuando se ejecute, «Realizado»; una ejecución parcial deja el resto pendiente. Las tarjetas hechas muestran un check. Los pasos sin instrumento ofrecen configurarlo, no un botón de ejecución. **Análisis** reúne patrimonio, pesos, revisión anual y rendimiento. Las carteras V3 anteriores siguen disponibles desde el acceso secundario «Carteras V3 antiguas»; no hace falta borrarlas para usar el plan nuevo.
+
 - **Preparar un plan no envía dinero ni órdenes.** Cada paso pasa por Pendiente → Enviado → ejecutado (total o parcial) → Liquidado. «Enviado» no cuenta como realizado. Cancelar o marcar fallida pide un motivo y conserva el historial; corregir un paso liquidado añade un registro, no reescribe los anteriores.
 - **Sin instrumento no hay orden ejecutable.** Un bloque sin instrumento configurado e ISIN confirmado queda pendiente con un aviso. Sin datos de mercado actuales no se calcula el reparto del núcleo V3 y el paso queda pendiente sin orden; no se estima.
 - **Los datos nuevos revisan sólo lo pendiente.** Al llegar una nueva sesión de mercado se recalculan los pasos pendientes del plan; los enviados o ejecutados se conservan como compromisos.
