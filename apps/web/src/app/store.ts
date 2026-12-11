@@ -1,7 +1,7 @@
 import { Injectable, computed, signal, type WritableSignal } from '@angular/core';
 import { BrowserWorkspace } from '@stable-funds/application/browser';
 import type { PortfolioService } from '@stable-funds/application';
-import type { AllocationDto, ContributionPreviewDto, CorePolicy, CreatePortfolioInput, StrategyEngine, DataStatus, GuidanceDto, LedgerInput, Page, PerformanceDto, PlanDto, Portfolio, SignalDto, SummaryDto } from '@stable-funds/contracts';
+import type { AllocationDto, ContributionPreviewDto, CorePolicy, CreatePortfolioInput, StrategyEngine, DataStatus, GuidanceDto, GuidedConfirmationResult, LedgerInput, Page, PerformanceDto, PlanDto, Portfolio, SignalDto, SummaryDto } from '@stable-funds/contracts';
 import type { LedgerRecord } from '@stable-funds/contracts/repository';
 
 export interface Resource<T> { data: T | null; loading: boolean; error: string | null }
@@ -101,6 +101,22 @@ export class PortfolioStore {
   recordEvent(event: LedgerInput): Promise<boolean> {
     const id = this.selectedId();
     return this.commit(workspace => workspace.mutate(service => service.recordLedgerEvent(id, event)), 'Movimiento guardado en este navegador. El libro y los saldos se han actualizado.');
+  }
+  async confirmGuidedSteps(effectiveAt: string): Promise<GuidedConfirmationResult | null> {
+    if (this.busy()) {
+      this.mutationError.set('Espere a que termine la operación actual antes de confirmar los pasos.');
+      return null;
+    }
+    const id = this.selectedId();
+    this.busy.set(true); this.notice.set(''); this.mutationError.set('');
+    try {
+      const result = await this.requireWorkspace().mutate(service => service.confirmGuidedSteps(id, { effectiveAt }));
+      this.loadPortfolios();
+      return result;
+    } catch (error) {
+      this.mutationError.set(errorMessage(error));
+      return null;
+    } finally { this.busy.set(false); }
   }
   importMarket(text: string): Promise<boolean> {
     return this.commit(workspace => workspace.importMarket(text), 'Mercado guardado y análisis recalculado localmente. Su libro personal no se ha sustituido.');

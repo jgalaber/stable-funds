@@ -14,7 +14,8 @@ import { FocusOnChangeDirective } from './focus';
       } @else {
         <h2 class="dialog-title" [id]="id + '-title'">{{ title() }}</h2>
         <p [id]="id + '-body'">{{ body() }}</p>
-        @if (error(); as error) { <p class="notice danger" role="alert"><strong>{{ error.title }}</strong>{{ error.message }}</p> }
+        <ng-content />
+        @if (error(); as error) { <p class="notice danger" role="alert" tabindex="-1" [focusOnChange]="error"><strong>{{ error.title }}</strong>{{ error.message }}</p> }
         <div class="dialog-actions">
           <button type="button" class="secondary" (click)="close()" [disabled]="busy()">{{ cancelLabel() }}</button>
           <button type="button" class="primary" [class.danger-button]="danger()" [disabled]="busy()" (click)="confirmed.emit()">{{ busy() ? 'Aplicando…' : confirmLabel() }}</button>

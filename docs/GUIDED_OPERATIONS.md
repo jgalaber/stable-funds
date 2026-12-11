@@ -23,6 +23,14 @@ Hay excepciones dentro de la inversión inicial: capital cero produce `WAIT`; un
 
 `dataAvailable`, `valuationCurrent`, `signalHandled` y `pending` son hechos de orquestación, no deducciones del dominio. `buildGuidance` no valida por sí mismo el calendario real ni el cumplimiento de todas las reglas de persistencia.
 
+## Registro de pasos realizados
+
+`buildGuidance` sigue siendo una función de sólo lectura. La confirmación explícita se delega a `PortfolioService.confirmGuidedSteps`: vuelve a leer la guía vigente y registra los hechos que el usuario declara haber completado. No calcula un segundo plan en Angular ni cambia el motor.
+
+Para inversión inicial sin ingreso previo y DCA registra primero la aportación externa a CASH. Después crea cada solicitud y su confirmación vinculada, usando el plan de traspasos existente o el reparto a activos de riesgo. No repite el ingreso si la inversión inicial ya tenía aporte registrado. En un rebalance puede añadir valoraciones de activos no tocados necesarias para conservar una fecha de saldo coherente; no inventa posiciones ausentes.
+
+La fecha debe estar entre `executionNotBefore` y el día actual. `PENDING`, `WAIT`, `DATA_UNAVAILABLE` y PAPER no ofrecen esta confirmación. Toda la secuencia comparte transacción y claves idempotentes: un saldo insuficiente, fecha inválida o cualquier otro error revierte el lote completo. El libro manual sigue siendo necesario para confirmaciones parciales, importes reales distintos de la estimación y valoraciones externas.
+
 ## Día cero y modos
 
 `dayZero` separa `plannedSession/plannedCapitalCents` de `recordedSession/recordedCapitalCents`, y de `initialInvestmentConfirmed/investmentSession/investedAmountCents`. No volver a publicar una firma reducida que omita estos últimos campos.

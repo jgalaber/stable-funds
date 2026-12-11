@@ -1,12 +1,17 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal, viewChild } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { PortfolioStore } from './store';
+import type { GuidanceDto } from '@stable-funds/contracts';
+import { PortfolioStore, type Problem } from './store';
 import { MoneyPipe, DayPipe, assets, assetNames, corePolicyNames } from './format';
 import { ResourceStateComponent } from './resource-state';
+import { ConfirmDialogComponent } from './confirm-dialog';
+
+type ConfirmableGuidance = GuidanceDto & { kind: 'INITIAL_INVESTMENT' | 'REBALANCE' | 'DCA' };
 
 @Component({
   selector: 'app-guidance', standalone: true,
-  imports: [RouterLink, MoneyPipe, DayPipe, ResourceStateComponent],
+  imports: [FormsModule, RouterLink, MoneyPipe, DayPipe, ResourceStateComponent, ConfirmDialogComponent],
   template: `
     <section class="panel guidance-panel" aria-labelledby="guidance-title">
       <div class="section-heading"><div><p class="eyebrow">SU SIGUIENTE PASO</p><h2 id="guidance-title">Qué tengo que hacer</h2></div><span class="badge">Análisis, no órdenes</span></div>
@@ -28,10 +33,12 @@ import { ResourceStateComponent } from './resource-state';
         @if (g.reasons.length) { <details><summary>Por qué este paso</summary><ul class="source-list">@for (reason of g.reasons; track $index) { <li>{{ reason }}</li> }</ul>@if (g.signalId) { <p class="hint break-anywhere">Señal: {{ g.signalId }}</p> }</details> }
         <div class="guidance-actions">
           @if (g.mode === 'MANUAL') {
-            <a routerLink="/movimientos" class="primary button-link">Ir al libro manual</a>
-            <a routerLink="/movimientos" [queryParams]="{ action: 'CONTRIBUTION' }" class="text-link">Registrar aporte</a>
-            <a routerLink="/movimientos" [queryParams]="{ action: 'TRANSFER_REQUESTED' }" class="text-link">Registrar solicitud de traspaso</a>
-            <a routerLink="/movimientos" [queryParams]="{ action: 'TRANSFER_CONFIRMED' }" class="text-link">Registrar confirmación</a>
+            @if (canConfirm(g)) {
+              <button type="button" class="primary" (click)="openConfirmation(g)" [disabled]="store.busy()">Confirmar y registrar pasos realizados…</button>
+            } @else if (confirmLater(g)) {
+              <span class="hint">La confirmación guiada estará disponible desde el {{ g.executionNotBefore | day }}.</span>
+            }
+            <a routerLink="/movimientos" class="text-link">Ir al libro manual</a>
           } @else { <a routerLink="/movimientos" class="text-link">Consultar movimientos simulados →</a><p class="hint">Esta es una cartera PAPER: sus compras y aportaciones son virtuales, no operaciones personales.</p> }
         </div>
         <details class="day-zero" open><summary>Día cero: plan y hechos registrados</summary>
@@ -41,8 +48,117 @@ import { ResourceStateComponent } from './resource-state';
       }
       <p class="hint guidance-disclaimer">El navegador analiza los cierres disponibles al abrir y actualizar los datos. Con la ventana cerrada no hay análisis, avisos ni Telegram. No automatiza su dinero, no envía órdenes reales ni confirma operaciones bancarias. Las fechas respetan el calendario y la ejecución no anterior a la sesión siguiente; registre solo hechos que usted haya realizado.</p>
     </section>
+    <app-confirm-dialog #guidedDialog [title]="confirmationTitle()" [body]="confirmationBody()" confirmLabel="Confirmar y registrar" [busy]="store.busy()" [error]="confirmationError()" (confirmed)="confirmGuidedSteps()" (closed)="clearConfirmation()">
+      @if (confirmationGuidance(); as g) {
+        <dl class="facts-grid guided-confirmation-summary">
+          <div><dt>Paso</dt><dd>{{ kindName(g.kind) }}</dd></div>
+          @if (g.amountCents !== null) { <div><dt>Importe total</dt><dd>{{ g.amountCents | money }}</dd></div> }
+          <div><dt>Traspasos</dt><dd>{{ transferCount(g) }} · solicitud y confirmación</dd></div>
+        </dl>
+        <div class="field guided-confirmation-date">
+          <label for="guided-effective-date">Fecha efectiva de los pasos realizados</label>
+          <input id="guided-effective-date" type="date" [ngModel]="effectiveAt()" (ngModelChange)="changeEffectiveAt($event)" [attr.min]="g.executionNotBefore" [max]="today()" required [disabled]="store.busy()" aria-describedby="guided-effective-date-help">
+          <small id="guided-effective-date-help">@if (g.executionNotBefore) { Entre el {{ g.executionNotBefore | day }} y el {{ today() | day }}. } @else { Indique la fecha en que realizó los pasos; no puede ser futura. }</small>
+        </div>
+      }
+    </app-confirm-dialog>
   `,
 })
 export class GuidanceComponent {
   readonly store = inject(PortfolioStore); readonly assets = assets; readonly names = assetNames; readonly policies = corePolicyNames;
+  readonly confirmationGuidance = signal<ConfirmableGuidance | null>(null);
+  readonly effectiveAt = signal('');
+  readonly confirmationError = signal<Problem | null>(null);
+  readonly today = signal(this.madridToday());
+  private readonly dialog = viewChild.required<ConfirmDialogComponent>('guidedDialog');
+
+  canConfirm(guidance: GuidanceDto): guidance is ConfirmableGuidance {
+    return (guidance.kind === 'INITIAL_INVESTMENT' || guidance.kind === 'REBALANCE' || guidance.kind === 'DCA')
+      && (!guidance.executionNotBefore || guidance.executionNotBefore <= this.madridToday());
+  }
+  confirmLater(guidance: GuidanceDto): boolean {
+    return (guidance.kind === 'INITIAL_INVESTMENT' || guidance.kind === 'REBALANCE' || guidance.kind === 'DCA')
+      && !!guidance.executionNotBefore && guidance.executionNotBefore > this.madridToday();
+  }
+  kindName(kind: GuidanceDto['kind']): string {
+    if (kind === 'INITIAL_INVESTMENT') return 'Inversión inicial';
+    if (kind === 'REBALANCE') return 'Rebalanceo';
+    if (kind === 'DCA') return 'Aportación periódica (DCA)';
+    return 'Paso de la guía';
+  }
+  confirmationTitle(): string {
+    const guidance = this.confirmationGuidance();
+    return guidance ? `Confirmar ${this.kindName(guidance.kind).toLocaleLowerCase('es-ES')}` : 'Confirmar pasos realizados';
+  }
+  confirmationBody(): string {
+    const guidance = this.confirmationGuidance();
+    if (!guidance) return '';
+    const contribution = guidance.kind === 'INITIAL_INVESTMENT'
+      ? 'Registra el aporte indicado solo si todavía no hay un depósito previo en el libro.'
+      : guidance.kind === 'DCA' ? 'Registra el aporte indicado en Monetario EUR.' : 'No registra ningún aporte.';
+    const count = this.transferCount(guidance);
+    return `Confirma que ha realizado el paso «${this.kindName(guidance.kind)}». ${contribution} Registra ${count} ${count === 1 ? 'traspaso' : 'traspasos'}, con una solicitud y una confirmación por cada uno. Los movimientos son hechos declarados por usted: no se envían órdenes al bróker ni se comprueban operaciones bancarias.`;
+  }
+  transferCount(guidance: GuidanceDto): number {
+    if (guidance.transfers.length) return guidance.transfers.length;
+    return assets.filter(asset => asset !== 'CASH' && (guidance.allocation?.[asset] ?? 0) > 0).length;
+  }
+  private madridToday(): string {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date());
+  }
+  private isCalendarDay(value: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(date.valueOf()) && date.toISOString().slice(0, 10) === value;
+  }
+  openConfirmation(guidance: ConfirmableGuidance): void {
+    if (this.store.busy()) return;
+    const today = this.madridToday();
+    this.today.set(today);
+    this.confirmationGuidance.set(guidance);
+    this.effectiveAt.set(today);
+    this.confirmationError.set(null);
+    this.store.mutationError.set('');
+    this.dialog().open();
+  }
+  changeEffectiveAt(effectiveAt: string): void {
+    this.effectiveAt.set(effectiveAt);
+    this.confirmationError.set(null);
+  }
+  clearConfirmation(): void {
+    this.confirmationGuidance.set(null);
+    this.confirmationError.set(null);
+  }
+  async confirmGuidedSteps(): Promise<void> {
+    if (this.store.busy()) return;
+    const guidance = this.confirmationGuidance();
+    if (!guidance) return;
+    const effectiveAt = this.effectiveAt();
+    if (!effectiveAt) {
+      this.confirmationError.set({ title: 'Indique la fecha efectiva', message: 'Seleccione el día en que realizó los pasos antes de confirmar.' });
+      return;
+    }
+    if (!this.isCalendarDay(effectiveAt)) {
+      this.confirmationError.set({ title: 'La fecha efectiva no es válida', message: 'Seleccione una fecha real del calendario.' });
+      return;
+    }
+    if (guidance.executionNotBefore && effectiveAt < guidance.executionNotBefore) {
+      this.confirmationError.set({ title: 'La fecha efectiva es anterior al mínimo', message: `No puede ser anterior a ${guidance.executionNotBefore}, la fecha «No ejecutar antes de» indicada por la guía.` });
+      return;
+    }
+    const today = this.madridToday();
+    this.today.set(today);
+    if (effectiveAt > today) {
+      this.confirmationError.set({ title: 'La fecha efectiva no puede ser futura', message: `Seleccione hoy (${today}) o una fecha anterior dentro del intervalo permitido.` });
+      return;
+    }
+    this.confirmationError.set(null);
+    const result = await this.store.confirmGuidedSteps(effectiveAt);
+    if (!result) {
+      this.confirmationError.set({ title: 'No se han registrado los pasos', message: this.store.mutationError() || 'Revise la fecha efectiva y vuelva a intentarlo.' });
+      return;
+    }
+    this.dialog().close();
+    this.store.notice.set(`${result.recordedEvents} ${result.recordedEvents === 1 ? 'movimiento registrado' : 'movimientos registrados'} en el libro manual. No se han enviado órdenes al bróker.`);
+  }
 }

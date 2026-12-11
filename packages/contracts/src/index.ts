@@ -115,6 +115,8 @@ export interface GuidanceDto {
   dayZero: { plannedSession: string | null; plannedCapitalCents: number; recordedSession: string | null; recordedCapitalCents: number | null; initialInvestmentConfirmed: boolean; investmentSession: string | null; investedAmountCents: number | null };
   corePolicy: CorePolicy; selectedCore: Core | null; reasons: readonly string[];
 }
+export interface GuidedConfirmationInput { effectiveAt: string }
+export interface GuidedConfirmationResult { kind: 'INITIAL_INVESTMENT' | 'REBALANCE' | 'DCA'; recordedEvents: number }
 export interface LedgerInput {
   idempotencyKey: string; type: 'CONTRIBUTION' | 'VALUATION' | 'TRANSFER_REQUESTED' | 'TRANSFER_CONFIRMED';
   effectiveAt: string; asset?: Asset; amountCents: number; from?: Asset; to?: Asset;

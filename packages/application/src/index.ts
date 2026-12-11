@@ -1,4 +1,4 @@
-import { ASSETS, type AllocationDto, type ContributionPreviewDto, type CorePolicy, type DataStatus, type GuidanceDto, type LedgerInput, type MarketRow, type NavPoint, type Page, type PerformanceDto, type PlanDto, type Portfolio, type PortfolioConfigInput, type PositionsCents, type SignalDto, type SummaryDto, type WeightsBps, type StrategyEngine } from '@stable-funds/contracts';
+import { ASSETS, type AllocationDto, type ContributionPreviewDto, type CorePolicy, type DataStatus, type GuidanceDto, type GuidedConfirmationInput, type GuidedConfirmationResult, type LedgerInput, type MarketRow, type NavPoint, type Page, type PerformanceDto, type PlanDto, type Portfolio, type PortfolioConfigInput, type PositionsCents, type SignalDto, type SummaryDto, type WeightsBps, type StrategyEngine } from '@stable-funds/contracts';
 import { DEFAULT_CONFIG, createStrategyConfig, isNasdaq15Config, allocateCents, calculateContribution, buildTransferPlan, calculateMetrics, decide, initialState, buildGuidance, sha256 } from '@stable-funds/domain';
 import { replay as simulate, configHash } from '@stable-funds/backtest';
 import type { ConfigurationRevision, DatasetAudit, LedgerRecord, Repository, StoredRun, StoredSnapshot } from '@stable-funds/contracts/repository';
@@ -165,6 +165,44 @@ export class PortfolioService {
     const lastDeposit = deposits.filter(event => !opening || event.effectiveAt >= opening).at(-1)?.effectiveAt;
     const dueSession = opening ? this.repository.nextContributionSession(lastDeposit && lastDeposit > opening ? lastDeposit : opening) : null;
     return buildGuidance({portfolio,asOf:stored?.session ?? null,target,state:stored?.state ?? null,dataAvailable,positions,valuationCurrent:!!stored && (manual ? manual.asOf === stored.session : true),pending:manual?.pending ?? false,signal,signalHandled,executionNotBefore:stored ? this.repository.nextSession(stored.session) : null,dueSession,dayZero});
+  }
+  confirmGuidedSteps(id: string, input: GuidedConfirmationInput): GuidedConfirmationResult {
+    if (!input || typeof input.effectiveAt !== 'string') throw new ApplicationError('INVALID_DATE','Expected a real ISO date YYYY-MM-DD');
+    date(input.effectiveAt);
+    const effectiveAt = input.effectiveAt;
+    if (effectiveAt > this.now().toISOString().slice(0,10)) throw new ApplicationError('FUTURE_CONFIRMATION','A manual confirmation cannot be future dated');
+    return this.repository.transaction(() => {
+      const portfolio = this.portfolio(id);
+      if (portfolio.mode !== 'MANUAL') throw new ApplicationError('MANUAL_ONLY','Guided confirmations are available only in MANUAL mode',409);
+      const guidance = this.guidance(id), kind = guidance.kind;
+      if (kind !== 'INITIAL_INVESTMENT' && kind !== 'REBALANCE' && kind !== 'DCA') throw new ApplicationError('GUIDANCE_NOT_CONFIRMABLE','Only initial investment, rebalance or DCA guidance can be confirmed',409);
+      if (!guidance.executionNotBefore || effectiveAt < guidance.executionNotBefore) throw new ApplicationError('EXECUTION_TOO_EARLY','Guided steps cannot be confirmed before executionNotBefore',409);
+      if (guidance.amountCents === null) throw new ApplicationError('GUIDANCE_NOT_CONFIRMABLE','Guidance has no confirmable amount',409);
+      const operationPrefix = `guided:${id}:${effectiveAt}:${kind}:${hash({portfolio:id,kind,signal:guidance.signalId,asOf:guidance.asOf,execution:guidance.executionNotBefore,amount:guidance.amountCents,allocation:guidance.allocation,transfers:guidance.transfers,effectiveAt})}:`;
+      const previous = this.repository.ledger(id).filter(event => event.idempotencyKey.startsWith(operationPrefix));
+      if (previous.length) return {kind,recordedEvents:previous.length};
+      let recordedEvents = 0;
+      const save = (event: LedgerInput): string => {
+        const saved = this.recordLedgerEvent(id,event);
+        if (!saved.duplicate) recordedEvents++;
+        return saved.id;
+      };
+      if (kind === 'DCA' || kind === 'INITIAL_INVESTMENT' && !guidance.dayZero.recordedSession) save({idempotencyKey:`${operationPrefix}contribution`,type:'CONTRIBUTION',effectiveAt,amountCents:guidance.amountCents,asset:'CASH'});
+      const transfers = guidance.transfers.length ? guidance.transfers : guidance.allocation ? ASSETS.filter(asset => asset !== 'CASH' && guidance.allocation![asset] > 0).map(asset => ({from:'CASH' as const,to:asset,amountCents:guidance.allocation![asset]})) : [];
+      const opening = kind === 'REBALANCE' ? this.manualPosition(id) : null;
+      const finalBalances = opening ? {...opening.balances} : null;
+      const touched = new Set<string>();
+      for (const [index,transfer] of transfers.entries()) {
+        const requestId = save({idempotencyKey:`${operationPrefix}request:${index}`,type:'TRANSFER_REQUESTED',effectiveAt,amountCents:transfer.amountCents,from:transfer.from,to:transfer.to});
+        save({idempotencyKey:`${operationPrefix}confirmation:${index}`,type:'TRANSFER_CONFIRMED',effectiveAt,amountCents:transfer.amountCents,from:transfer.from,to:transfer.to,relatedEvent:requestId});
+        touched.add(transfer.from); touched.add(transfer.to);
+        if (finalBalances) { finalBalances[transfer.from] -= transfer.amountCents; finalBalances[transfer.to] += transfer.amountCents; }
+      }
+      if (opening && finalBalances && this.manualPosition(id).positions === null) {
+        for (const asset of ASSETS) if (!touched.has(asset) && finalBalances[asset] > 0) save({idempotencyKey:`${operationPrefix}valuation:${asset}`,type:'VALUATION',effectiveAt,amountCents:finalBalances[asset],asset});
+      }
+      return {kind,recordedEvents};
+    });
   }
   signals(id: string, pagination: {offset:number;limit:number}): Page<SignalDto> {
     this.portfolio(id);
