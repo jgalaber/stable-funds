@@ -26,6 +26,14 @@ describe('offline tools command boundary', () => {
     await expect(execute(process.execPath, ['--import', 'tsx', 'apps/worker/src/main.ts', 'user', 'list'])).rejects.toMatchObject({ code: 1 });
   });
 
+  it('allows skipping the NDX crosscheck only with FRED as the explicit primary', async () => {
+    await expect(execute(process.execPath, ['--import', 'tsx', 'apps/worker/src/main.ts', 'download', '--start', '2026-12-09', '--end', '2026-12-10', '--output', '/tmp/unused-market.json', '--no-crosscheck'])).rejects.toMatchObject({
+      code: 1, stderr: expect.stringContaining('--no-crosscheck requires --ndx-provider FRED'),
+    });
+    const { stdout } = await execute(process.execPath, ['--import', 'tsx', 'apps/worker/src/main.ts', '--help']);
+    expect(stdout).toContain('--no-crosscheck exige FRED');
+  });
+
   it('rejects bare real rows and unverified frozen archives before producing reports', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'stable-funds-cli-'));
     directories.push(directory);

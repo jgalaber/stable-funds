@@ -12,7 +12,8 @@ const help = `Stable Funds — herramientas locales, sin servidor ni base de dat
 
 pnpm worker help
 pnpm worker download --start YYYY-MM-DD --end YYYY-MM-DD --output data/market.json
-  [--ndx-provider YAHOO|FRED] [--ndx-policy REJECT|REPORT] [--reconstruct-world-pre2001]
+  [--ndx-provider YAHOO|FRED] [--ndx-policy REJECT|REPORT] [--no-crosscheck]
+  [--reconstruct-world-pre2001]
 pnpm worker n15-import --file paquete.zip|input.csv --output data/n15-research.json
 pnpm worker backtest --file dataset.json|dataset.csv|paquete.zip --strategy STRATEGY --output reports/run
   [--monthly EUR] [--transit 0|2|4|7] [--warmup STRICT|RESEARCH_PERMISSIVE]
@@ -22,6 +23,7 @@ STRATEGY: V3_SIMPLE_75, V3_SMART, V3_NO_FLOWS, V3_N15, CONTROL_50_50,
           WORLD_BH, SP500_BH, NASDAQ_BH.
 Download consulta proveedores reales y escribe MarketDataset con procedencia; no publica nada.
 REJECT es la política NDX por defecto. REPORT y World pre-2001 son investigación, no señales operativas.
+--no-crosscheck exige FRED como fuente NDX primaria y deja constancia de que no hay contraste Yahoo/FRED.
 N15 verifica el hash congelado del CSV (y del ZIP si se proporciona); ZIP requiere unzip.
 Backtest es offline; JSON/CSV de mercado requieren procedencia. Arrays solo para fixtures SYNTHETIC.
 Ni backups personales ni credenciales forman parte de market.json. Publicar exige derechos de redistribución.
@@ -77,7 +79,7 @@ async function main(): Promise<void> {
     help: { type: 'boolean', short: 'h' }, file: { type: 'string' }, output: { type: 'string' },
     strategy: { type: 'string' }, monthly: { type: 'string' }, transit: { type: 'string' }, warmup: { type: 'string' },
     start: { type: 'string' }, end: { type: 'string' }, 'reconstruct-world-pre2001': { type: 'boolean', default: false },
-    'ndx-provider': { type: 'string' }, 'ndx-policy': { type: 'string' },
+    'ndx-provider': { type: 'string' }, 'ndx-policy': { type: 'string' }, 'no-crosscheck': { type: 'boolean', default: false },
   } });
   if (values.help || positionals[0] === 'help' || positionals.length === 0) { console.log(help); return; }
   const command = positionals[0];
@@ -86,12 +88,14 @@ async function main(): Promise<void> {
   if (command === 'download') {
     if (values['ndx-provider'] && !['YAHOO', 'FRED'].includes(values['ndx-provider'])) throw new Error('--ndx-provider must be YAHOO or FRED');
     if (values['ndx-policy'] && !['REJECT', 'REPORT'].includes(values['ndx-policy'])) throw new Error('--ndx-policy must be REJECT or REPORT');
+    if (values['no-crosscheck'] && values['ndx-provider'] !== 'FRED') throw new Error('--no-crosscheck requires --ndx-provider FRED');
     const output = required(values.output, '--output');
     const { dataset } = await downloadHistorical({
       start: required(values.start, '--start'), end: required(values.end, '--end'), asOf: new Date().toISOString(),
       reconstructWorldPre2001: values['reconstruct-world-pre2001'],
       ndxProvider: values['ndx-provider'] as 'YAHOO' | 'FRED' | undefined,
       ndxDiscrepancyPolicy: values['ndx-policy'] as 'REJECT' | 'REPORT' | undefined,
+      crosscheck: !values['no-crosscheck'],
     });
     await mkdir(dirname(output), { recursive: true });
     await writeFile(output, exportDatasetJson(dataset), { encoding: 'utf8', mode: 0o600 });
