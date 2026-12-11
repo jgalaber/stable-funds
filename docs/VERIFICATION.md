@@ -6,12 +6,11 @@ La sección «Ejecución observada» registra únicamente lo ejercitado en esta 
 
 | Comprobación | Resultado observado |
 |---|---|
-| `pnpm test` | 200 pruebas aprobadas en 17 archivos; incluye persistencia IndexedDB, rollback, edición del libro, confirmaciones guiadas y reemplazo explícito de mercado |
+| `pnpm test` | 202 pruebas aprobadas en 17 archivos; incluye aportes directos a fondos y compatibilidad con el modelo CASH+traspaso anterior |
+| Aportes directos en navegador | Inversión de 2.170 EUR registró 3 aportes directos: Nasdaq 813,75, MSCI World 813,75 y monetario 542,50; otra aportación manual de 600 EUR fue directa a S&P 500, sin traspasos, y persistió |
 | Revisión histórica con carteras | Reproducción con 6.128 sesiones ajustadas: mantener no cambió datos; aceptar reemplazó mercado/procedencia y conservó los 5 movimientos tras recargar |
 | Edición posterior en navegador | Rechazó confirmación anterior a su solicitud sin modificar datos; actualizó aporte a 4.900 EUR y traspaso vinculado a 1.800 EUR con fecha 10/12/2026, conservó IDs/enlaces y superó recarga y restauración JSON |
-| Confirmación guiada en navegador | Alta MANUAL con 5.000 EUR; la acción registró una aportación y dos pares solicitud/confirmación de 1.875 EUR, dejó 1.250 EUR en monetario, persistió tras recarga y restauración JSON, y ocultó la siguiente acción hasta 04/01/2027 |
-| Operaciones frente a auditoría | Con aportación de 2.170 EUR, la vista principal muestra 3 destinos: Nasdaq 813,75 EUR, MSCI World 813,75 EUR y monetario 542,50 EUR; Auditoría conserva los 5 registros técnicos |
-| `pnpm build` | TypeScript y Angular de producción correctos; bundle inicial 536,25 kB, Rendimiento lazy |
+| `pnpm build` | TypeScript y Angular de producción correctos; bundle inicial 537,76 kB, Rendimiento lazy |
 | `pnpm smoke` | Contabilidad SYNTHETIC, idempotencia, rollback, JSON/CSV y CLI correctos |
 | Docker Compose aislado | Solo nginx/web, healthy; imagen final sin Node, sin datos privados |
 | HTTP nginx | `/health` 200; `/api/v1/portfolios`, `/market.json` ausente, `/data/browser-backup.json` y `/.env` 404 |

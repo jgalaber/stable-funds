@@ -53,8 +53,19 @@ type ConfirmableGuidance = GuidanceDto & { kind: 'INITIAL_INVESTMENT' | 'REBALAN
         <dl class="facts-grid guided-confirmation-summary">
           <div><dt>Paso</dt><dd>{{ kindName(g.kind) }}</dd></div>
           @if (g.amountCents !== null) { <div><dt>Importe total</dt><dd>{{ g.amountCents | money }}</dd></div> }
-          <div><dt>Traspasos</dt><dd>{{ transferCount(g) }} · solicitud y confirmación</dd></div>
+          @if (hasDirectContributions(g)) {
+            <div><dt>Aportes directos</dt><dd>{{ directContributionCount(g) }}</dd></div>
+            <div><dt>Traspasos</dt><dd>0 · sin solicitudes ni confirmaciones</dd></div>
+          } @else {
+            <div><dt>Traspasos</dt><dd>{{ transferCount(g) }} · solicitud y confirmación</dd></div>
+          }
         </dl>
+        @if (hasDirectContributions(g)) {
+          @if (g.allocation; as allocation) {
+            <h3>Destinos de los aportes directos</h3>
+            <dl class="amount-list">@for (asset of assets; track asset) { @if (allocation[asset] > 0) { <div><dt>{{ names[asset] }}</dt><dd>{{ allocation[asset] | money }}</dd></div> } }</dl>
+          }
+        }
         <div class="field guided-confirmation-date">
           <label for="guided-effective-date">Fecha efectiva de los pasos realizados</label>
           <input id="guided-effective-date" type="date" [ngModel]="effectiveAt()" (ngModelChange)="changeEffectiveAt($event)" [attr.min]="g.executionNotBefore" [max]="today()" required [disabled]="store.busy()" aria-describedby="guided-effective-date-help">
@@ -93,13 +104,25 @@ export class GuidanceComponent {
   confirmationBody(): string {
     const guidance = this.confirmationGuidance();
     if (!guidance) return '';
+    const prefix = `Confirma que ha realizado el paso «${this.kindName(guidance.kind)}».`;
+    const suffix = 'Los movimientos son hechos declarados por usted: no se envían órdenes al bróker ni se comprueban operaciones bancarias.';
+    if (this.hasDirectContributions(guidance)) {
+      return `${prefix} Registra un aporte directo en cada activo con importe indicado, incluido Monetario EUR cuando corresponda. No registra solicitudes ni confirmaciones de traspaso. ${suffix}`;
+    }
     const contribution = guidance.kind === 'INITIAL_INVESTMENT'
-      ? 'Registra el aporte indicado solo si todavía no hay un depósito previo en el libro.'
-      : guidance.kind === 'DCA' ? 'Registra el aporte indicado en Monetario EUR.' : 'No registra ningún aporte.';
+      ? 'No añade un aporte nuevo: utiliza el depósito previo ya registrado.'
+      : 'No registra ningún aporte.';
     const count = this.transferCount(guidance);
-    return `Confirma que ha realizado el paso «${this.kindName(guidance.kind)}». ${contribution} Registra ${count} ${count === 1 ? 'traspaso' : 'traspasos'}, con una solicitud y una confirmación por cada uno. Los movimientos son hechos declarados por usted: no se envían órdenes al bróker ni se comprueban operaciones bancarias.`;
+    return `${prefix} ${contribution} Registra ${count} ${count === 1 ? 'traspaso' : 'traspasos'}, con una solicitud y una confirmación por cada uno. ${suffix}`;
+  }
+  hasDirectContributions(guidance: GuidanceDto): boolean {
+    return guidance.kind === 'DCA' || guidance.kind === 'INITIAL_INVESTMENT' && !guidance.dayZero.recordedSession;
+  }
+  directContributionCount(guidance: GuidanceDto): number {
+    return assets.filter(asset => (guidance.allocation?.[asset] ?? 0) > 0).length;
   }
   transferCount(guidance: GuidanceDto): number {
+    if (this.hasDirectContributions(guidance)) return 0;
     if (guidance.transfers.length) return guidance.transfers.length;
     return assets.filter(asset => asset !== 'CASH' && (guidance.allocation?.[asset] ?? 0) > 0).length;
   }

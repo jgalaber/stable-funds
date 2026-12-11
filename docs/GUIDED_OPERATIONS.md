@@ -27,7 +27,7 @@ Hay excepciones dentro de la inversión inicial: capital cero produce `WAIT`; un
 
 `buildGuidance` sigue siendo una función de sólo lectura. La confirmación explícita se delega a `PortfolioService.confirmGuidedSteps`: vuelve a leer la guía vigente y registra los hechos que el usuario declara haber completado. No calcula un segundo plan en Angular ni cambia el motor.
 
-Para inversión inicial sin ingreso previo y DCA registra primero la aportación externa a CASH. Después crea cada solicitud y su confirmación vinculada, usando el plan de traspasos existente o el reparto a activos de riesgo. No repite el ingreso si la inversión inicial ya tenía aporte registrado. En un rebalance puede añadir valoraciones de activos no tocados necesarias para conservar una fecha de saldo coherente; no inventa posiciones ausentes.
+Para inversión inicial sin ingreso previo y DCA registra aportes directos a cada activo con asignación positiva. Sólo crea una aportación a CASH por el remanente que realmente permanece en monetario; no genera una entrada total seguida de traspasos artificiales. Si la inversión inicial ya tenía un ingreso a CASH, o se trata de un rebalanceo, crea cada solicitud y su confirmación vinculada para movilizar ese saldo previo. En un rebalance puede añadir valoraciones de activos no tocados necesarias para conservar una fecha de saldo coherente; no inventa posiciones ausentes.
 
 La fecha debe estar entre `executionNotBefore` y el día actual. `PENDING`, `WAIT`, `DATA_UNAVAILABLE` y PAPER no ofrecen esta confirmación. Toda la secuencia comparte transacción y claves idempotentes: un saldo insuficiente, fecha inválida o cualquier otro error revierte el lote completo. El libro manual sigue siendo necesario para confirmaciones parciales, importes reales distintos de la estimación y valoraciones externas.
 
@@ -37,7 +37,7 @@ Después puede corregirse la fecha efectiva o el importe de cada hecho desde Mov
 
 `dayZero` separa `plannedSession/plannedCapitalCents` de `recordedSession/recordedCapitalCents`, y de `initialInvestmentConfirmed/investmentSession/investedAmountCents`. No volver a publicar una firma reducida que omita estos últimos campos.
 
-- **MANUAL:** alta y capital configurado no ingresan dinero. Un aporte confirmado a CASH no demuestra inversión en fondos. La aplicación reconoce la primera transferencia confirmada hacia un activo no CASH o valoración no CASH positiva como evidencia de inversión; no certifica que toda la cartera inicial esté comprada. El importe invertido excluye CASH.
+- **MANUAL:** alta y capital configurado no ingresan dinero. Un aporte confirmado a CASH no demuestra inversión en fondos. La aplicación reconoce una aportación directa a un activo no CASH, una transferencia confirmada hacia ese activo o una valoración no CASH positiva como evidencia de inversión; no certifica que toda la cartera inicial esté comprada. El importe invertido excluye CASH.
 - **PAPER:** compras y posiciones son simuladas; el primer snapshot con posiciones de riesgo identifica inversión virtual. No son operaciones personales. Una señal ya atendida virtualmente no debe aparecer como tarea real pendiente.
 - No confundir “inversión no confirmada” con “no hay fondos”: con objetivo 100 % CASH no se inventa una compra de riesgo para marcar el día cero.
 - Solicitudes y confirmaciones son hechos del libro. Los planes son estimaciones con proxies de índices; no equivalen a valores liquidativos de fondos, disponibilidad fiscal, liquidación ni órdenes reales.

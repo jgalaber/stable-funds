@@ -135,7 +135,7 @@ export class PortfolioService {
     const signal = global?.signal ?? (portfolio.mode === 'PAPER' ? this.repository.signals(id)[0] ?? null : null);
     const events = this.repository.ledger(id).filter(event => event.status === 'CONFIRMED' && event.effectiveAt <= this.now().toISOString().slice(0,10));
     const deposits = events.filter(event => event.type === 'CONTRIBUTION');
-    const invested = events.find(event => event.amountCents > 0 && (event.type === 'TRANSFER_CONFIRMED' && event.to && event.to !== 'CASH' || event.type === 'VALUATION' && event.asset && event.asset !== 'CASH'));
+    const invested = events.find(event => event.amountCents > 0 && (event.type === 'CONTRIBUTION' && event.asset && event.asset !== 'CASH' || event.type === 'TRANSFER_CONFIRMED' && event.to && event.to !== 'CASH' || event.type === 'VALUATION' && event.asset && event.asset !== 'CASH'));
     const simulatedInvestment = portfolio.mode === 'PAPER' ? this.repository.snapshots(id).find(snapshot => snapshot.nav && ASSETS.some(asset => asset !== 'CASH' && snapshot.nav!.positions[asset] > 0))?.nav : null;
     const investmentSession = simulatedInvestment?.session ?? invested?.effectiveAt ?? null;
     const investmentBalances = simulatedInvestment?.positions ?? (investmentSession ? this.manualPosition(id,investmentSession).balances : null);
@@ -153,7 +153,7 @@ export class PortfolioService {
     let signalHandled = portfolio.mode === 'PAPER' && !!signal && !!stored && signalExecution !== null && signalExecution <= stored.session;
     if (manual && signal && target && signalExecution) {
       // A dated recorded target acknowledges the signal once; later price drift is not a new task.
-      for (const session of [...new Set(events.filter(event => event.effectiveAt >= signalExecution && (event.type === 'VALUATION' || event.type === 'TRANSFER_CONFIRMED')).map(event => event.effectiveAt))]) {
+      for (const session of [...new Set(events.filter(event => event.effectiveAt >= signalExecution && (event.type === 'VALUATION' || event.type === 'TRANSFER_CONFIRMED' || event.type === 'CONTRIBUTION' && event.asset && event.asset !== 'CASH')).map(event => event.effectiveAt))]) {
         const fact = this.manualPosition(id,session);
         if (!fact.positions || fact.pending || !fact.asOf) continue;
         const total = Object.values(fact.positions).reduce((a,b) => a+b,0);
@@ -187,8 +187,12 @@ export class PortfolioService {
         if (!saved.duplicate) recordedEvents++;
         return saved.id;
       };
-      if (kind === 'DCA' || kind === 'INITIAL_INVESTMENT' && !guidance.dayZero.recordedSession) save({idempotencyKey:`${operationPrefix}contribution`,type:'CONTRIBUTION',effectiveAt,amountCents:guidance.amountCents,asset:'CASH'});
-      const transfers = guidance.transfers.length ? guidance.transfers : guidance.allocation ? ASSETS.filter(asset => asset !== 'CASH' && guidance.allocation![asset] > 0).map(asset => ({from:'CASH' as const,to:asset,amountCents:guidance.allocation![asset]})) : [];
+      const directContribution = kind === 'DCA' || kind === 'INITIAL_INVESTMENT' && !guidance.dayZero.recordedSession;
+      if (directContribution) for (const asset of ASSETS) {
+        const amountCents = guidance.allocation?.[asset] ?? 0;
+        if (amountCents > 0) save({idempotencyKey:`${operationPrefix}contribution:${asset}`,type:'CONTRIBUTION',effectiveAt,amountCents,asset});
+      }
+      const transfers = directContribution ? [] : guidance.transfers.length ? guidance.transfers : guidance.allocation ? ASSETS.filter(asset => asset !== 'CASH' && guidance.allocation![asset] > 0).map(asset => ({from:'CASH' as const,to:asset,amountCents:guidance.allocation![asset]})) : [];
       const opening = kind === 'REBALANCE' ? this.manualPosition(id) : null;
       const finalBalances = opening ? {...opening.balances} : null;
       const touched = new Set<string>();
@@ -301,7 +305,7 @@ export class PortfolioService {
         confirmed.add(event.relatedEvent!);
       }
       if (event.status === 'PENDING') continue;
-      if (event.type === 'CONTRIBUTION') balances.CASH += event.amountCents;
+      if (event.type === 'CONTRIBUTION') balances[event.asset ?? 'CASH'] += event.amountCents;
       if (event.type === 'VALUATION' && event.asset) balances[event.asset] = event.amountCents;
       if (event.type === 'TRANSFER_CONFIRMED' && event.from && event.to) { balances[event.from] -= event.amountCents; balances[event.to] += event.amountCents; }
       if (!ASSETS.every(asset => Number.isSafeInteger(balances[asset]) && balances[asset] >= 0) || !Number.isSafeInteger(Object.values(balances).reduce((a,b) => a+b,0))) throw new ApplicationError('INVALID_BALANCE','Ledger would create an unsafe or negative balance',409);
@@ -315,7 +319,7 @@ export class PortfolioService {
     for (const event of events) {
       if (event.status === 'PENDING') continue;
       asOf = event.effectiveAt > (asOf ?? '') ? event.effectiveAt : asOf;
-      if (event.type === 'CONTRIBUTION') { positions.CASH += event.amountCents; contributed += event.amountCents; valuationDates.CASH=event.effectiveAt; }
+      if (event.type === 'CONTRIBUTION') { const asset = event.asset ?? 'CASH'; positions[asset] += event.amountCents; contributed += event.amountCents; valuationDates[asset]=event.effectiveAt; }
       if (event.type === 'VALUATION' && event.asset) { positions[event.asset] = event.amountCents; valuationDates[event.asset]=event.effectiveAt; }
       if (event.type === 'TRANSFER_CONFIRMED' && event.from && event.to) { positions[event.from] -= event.amountCents; positions[event.to] += event.amountCents; valuationDates[event.from]=event.effectiveAt; valuationDates[event.to]=event.effectiveAt; }
     }
@@ -330,7 +334,6 @@ export class PortfolioService {
     money(event.amountCents); date(event.effectiveAt);
     if (event.effectiveAt > this.now().toISOString().slice(0,10)) throw new ApplicationError('FUTURE_CONFIRMATION','A manual confirmation cannot be future dated');
     for (const asset of [event.asset,event.from,event.to]) if (asset && !ASSETS.includes(asset)) throw new ApplicationError('INVALID_ASSET','Unknown asset');
-    if (event.type === 'CONTRIBUTION' && event.asset !== undefined && event.asset !== 'CASH') throw new ApplicationError('INVALID_CONTRIBUTION_ASSET','External contributions enter CASH; register a separate confirmed internal transfer for investment');
     if (event.units !== undefined && !/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(event.units)) throw new ApplicationError('INVALID_UNITS','Units must be a non-negative exact decimal string');
     if (event.isin !== undefined && !/^[A-Z]{2}[A-Z0-9]{9}\d$/.test(event.isin)) throw new ApplicationError('INVALID_ISIN','ISIN format is invalid');
     if (event.units !== undefined && !event.isin) throw new ApplicationError('ISIN_REQUIRED','Unit confirmations require the fund ISIN');
@@ -355,7 +358,7 @@ export class PortfolioService {
       const balances = emptyPositions();
       for (const fact of this.repository.ledger(id)) {
         if (fact.status === 'PENDING') continue;
-        if (fact.type === 'CONTRIBUTION') balances.CASH += fact.amountCents;
+        if (fact.type === 'CONTRIBUTION') balances[fact.asset ?? 'CASH'] += fact.amountCents;
         if (fact.type === 'VALUATION' && fact.asset) balances[fact.asset] = fact.amountCents;
         if (fact.type === 'TRANSFER_CONFIRMED' && fact.from && fact.to) { balances[fact.from] -= fact.amountCents; balances[fact.to] += fact.amountCents; }
         if (!ASSETS.every(asset => Number.isSafeInteger(balances[asset]) && balances[asset] >= 0) || !Number.isSafeInteger(Object.values(balances).reduce((a,b) => a+b,0))) throw new ApplicationError('INVALID_BALANCE','Ledger would create an unsafe or negative balance',409);

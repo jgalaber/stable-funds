@@ -68,6 +68,14 @@ describe('guidance against the real service and local facts', () => {
     expect(service.guidance('personal')).toEqual(confirmed);
     expect(repository.ledger('personal')).toEqual(ledger);
   });
+  it('recognizes a direct asset contribution as invested capital without a cash transfer', () => {
+    const {service,repository,session} = setup();
+    service.recordLedgerEvent('personal',{type:'CONTRIBUTION',idempotencyKey:'direct-capital',effectiveAt:session,amountCents:500000,asset:'SP500'});
+    expect(service.guidance('personal')).toMatchObject({kind:'DCA',dayZero:{recordedSession:session,recordedCapitalCents:500000,investmentSession:session,investedAmountCents:500000,initialInvestmentConfirmed:true}});
+    expect(service.summary('personal')).toMatchObject({contributedCents:500000,equityCents:500000});
+    expect(service.allocations('personal').positions).toEqual({WORLD:0,SP500:500000,NASDAQ:0,CASH:0});
+    expect(repository.ledger('personal')).toHaveLength(1);
+  });
   it('offers a new changed signal after the previous one was confirmed, then does not reissue it', () => {
     const fixture = setup(); const {service,repository} = fixture;
     recordInvestment(service,fixture.session);
@@ -134,8 +142,9 @@ describe('guided step confirmations', () => {
     const fixture = setup(), {service,repository} = fixture;
     const {guidance,result} = confirmCurrent(fixture);
     expect(guidance.kind).toBe('INITIAL_INVESTMENT');
-    expect(result).toEqual({kind:'INITIAL_INVESTMENT',recordedEvents:3});
-    expect(repository.ledger('personal')).toHaveLength(3);
+    expect(result).toEqual({kind:'INITIAL_INVESTMENT',recordedEvents:1});
+    expect(repository.ledger('personal')).toHaveLength(1);
+    expect(repository.ledger('personal')[0]).toMatchObject({type:'CONTRIBUTION',amountCents:500000,asset:'SP500',idempotencyKey:expect.stringMatching(/contribution:SP500$/)});
     expect(repository.ledger('personal').every(event => event.idempotencyKey.length < 200)).toBe(true);
     expect(service.guidance('personal')).toMatchObject({kind:'DCA',dayZero:{initialInvestmentConfirmed:true,recordedCapitalCents:500000,investedAmountCents:500000}});
     const ledger = repository.ledger('personal'), currentGuidance = service.guidance.bind(service);
@@ -158,9 +167,9 @@ describe('guided step confirmations', () => {
     expect(initial.kind).toBe('INITIAL_INVESTMENT');
     const dca = service.guidance('personal');
     expect(dca).toMatchObject({kind:'DCA',executionNotBefore:guidance.executionNotBefore});
-    expect(service.confirmGuidedSteps('personal',{effectiveAt:guidance.executionNotBefore!})).toEqual({kind:'DCA',recordedEvents:3});
-    expect(repository.ledger('personal')).toHaveLength(6);
-    expect(new Set(repository.ledger('personal').map(event => event.idempotencyKey)).size).toBe(6);
+    expect(service.confirmGuidedSteps('personal',{effectiveAt:guidance.executionNotBefore!})).toEqual({kind:'DCA',recordedEvents:2});
+    expect(repository.ledger('personal')).toHaveLength(3);
+    expect(new Set(repository.ledger('personal').map(event => event.idempotencyKey)).size).toBe(3);
   });
   it.each([15000,100000])('records a DCA contribution of %s cents with its 75/25 cash allocation', monthly => {
     const fixture = setup(monthly), {service,repository,rows} = fixture;
@@ -173,13 +182,16 @@ describe('guided step confirmations', () => {
     const guidance = service.guidance('personal');
     expect(guidance).toMatchObject({kind:'DCA',amountCents:monthly});
     const result = service.confirmGuidedSteps('personal',{effectiveAt:planned.executionNotBefore!});
-    expect(result).toEqual({kind:'DCA',recordedEvents:3});
+    expect(result).toEqual({kind:'DCA',recordedEvents:2});
     expect(guidance.allocation).toEqual({WORLD:0,SP500:monthly*0.75,NASDAQ:0,CASH:monthly*0.25});
     const events = repository.ledger('personal');
-    expect(events.filter(event => event.type === 'CONTRIBUTION').at(-1)).toMatchObject({amountCents:monthly,asset:'CASH',effectiveAt:planned.executionNotBefore});
+    expect(events.filter(event => event.effectiveAt === planned.executionNotBefore)).toEqual([
+      expect.objectContaining({type:'CONTRIBUTION',amountCents:monthly*0.75,asset:'SP500',idempotencyKey:expect.stringMatching(/contribution:SP500$/)}),
+      expect.objectContaining({type:'CONTRIBUTION',amountCents:monthly*0.25,asset:'CASH',idempotencyKey:expect.stringMatching(/contribution:CASH$/)}),
+    ]);
     expect(service.allocations('personal').positions).toEqual({WORLD:0,SP500:500000+monthly*0.75,NASDAQ:0,CASH:monthly*0.25});
     expect(() => service.confirmGuidedSteps('personal',{effectiveAt:planned.executionNotBefore!})).toThrow('before executionNotBefore');
-    expect(repository.ledger('personal')).toHaveLength(6);
+    expect(repository.ledger('personal')).toHaveLength(3);
   });
   it('confirms a multi-transfer rebalance, completes unchanged balances and acknowledges its signal', () => {
     const fixture = setup(), {service,repository} = fixture;
@@ -213,12 +225,16 @@ describe('guided step confirmations', () => {
     expect(() => service.confirmGuidedSteps('paper-guided',{effectiveAt:session})).toThrow('MANUAL mode');
     expect(repository.ledger('paper-guided')).toEqual([]);
   });
-  it('rolls back the contribution and request if any guided write fails', () => {
+  it('rolls back earlier direct contributions if a later guided write fails', () => {
     const fixture = setup(), {service,repository} = fixture;
-    const guidance = service.guidance('personal'); fixture.at(guidance.executionNotBefore!);
+    confirmCurrent(fixture);
+    repository.nextContributionSession = lastSession => lastSession;
+    const guidance = service.guidance('personal');
+    expect(guidance.kind).toBe('DCA');
+    const before = repository.ledger('personal');
     const save = repository.saveLedger.bind(repository); let writes = 0;
     repository.saveLedger = event => { if (++writes === 2) throw new Error('injected write failure'); save(event); };
     expect(() => service.confirmGuidedSteps('personal',{effectiveAt:guidance.executionNotBefore!})).toThrow('injected write failure');
-    expect(repository.ledger('personal')).toEqual([]);
+    expect(repository.ledger('personal')).toEqual(before);
   });
 });

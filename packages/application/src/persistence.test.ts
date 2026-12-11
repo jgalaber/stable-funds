@@ -135,7 +135,6 @@ describe('Local portfolio lifecycle',() => {
     const contribution = {idempotencyKey:'cash1',type:'CONTRIBUTION' as const,effectiveAt:'2018-01-02',amountCents:100000};
     expect(service.recordLedgerEvent('manual',contribution).duplicate).toBe(false);
     expect(service.recordLedgerEvent('manual',{...contribution}).duplicate).toBe(true);
-    expect(() => service.recordLedgerEvent('manual',{...contribution,idempotencyKey:'invalid-asset',asset:'WORLD'})).toThrow('enter CASH');
     expect(() => service.recordLedgerEvent('manual',{...contribution,amountCents:100001})).toThrow('different payload');
     const request = service.recordLedgerEvent('manual',{idempotencyKey:'request1',type:'TRANSFER_REQUESTED',effectiveAt:'2018-01-02',amountCents:25000,from:'CASH'});
     service.importRows(rows); service.runDaily('manual');
@@ -231,6 +230,25 @@ describe('Manual ledger editing',() => {
     const valuation = service.recordLedgerEvent('manual',{idempotencyKey:'valuation',type:'VALUATION',asset:'WORLD',effectiveAt:'2026-12-01',amountCents:10000});
     service.updateLedgerEvent('manual',valuation.id,{effectiveAt:'2026-12-02',amountCents:0});
     expect(service.allocations('manual')).toMatchObject({positions:{WORLD:0,SP500:0,NASDAQ:0,CASH:0},valuationAsOf:'2026-12-02'});
+  });
+  it('keeps direct contribution assets through editing and backup restore while defaulting legacy contributions to cash',() => {
+    const {service,repository} = setup();
+    service.createPortfolio({id:'manual',name:'Direct contributions',mode:'MANUAL'});
+    const direct = service.recordLedgerEvent('manual',{idempotencyKey:'world',type:'CONTRIBUTION',asset:'WORLD',effectiveAt:'2026-12-01',amountCents:40000});
+    service.recordLedgerEvent('manual',{idempotencyKey:'sp500',type:'CONTRIBUTION',asset:'SP500',effectiveAt:'2026-12-01',amountCents:30000});
+    service.recordLedgerEvent('manual',{idempotencyKey:'nasdaq',type:'CONTRIBUTION',asset:'NASDAQ',effectiveAt:'2026-12-01',amountCents:20000});
+    service.recordLedgerEvent('manual',{idempotencyKey:'legacy-cash',type:'CONTRIBUTION',effectiveAt:'2026-12-01',amountCents:10000});
+    expect(service.summary('manual').contributedCents).toBe(100000);
+    expect(service.allocations('manual').positions).toEqual({WORLD:40000,SP500:30000,NASDAQ:20000,CASH:10000});
+    const before = repository.ledger('manual').find(event => event.id === direct.id)!;
+    service.updateLedgerEvent('manual',direct.id,{effectiveAt:'2026-12-01',amountCents:45000});
+    const edited = repository.ledger('manual').find(event => event.id === direct.id)!;
+    expect(immutable(edited)).toEqual(immutable(before));
+    expect(edited).toMatchObject({asset:'WORLD',amountCents:45000});
+    expect(service.allocations('manual').positions).toEqual({WORLD:45000,SP500:30000,NASDAQ:20000,CASH:10000});
+    const restored = restoreLocalBackup(repository.exportBackup(),{now:() => new Date('2026-12-09T23:59:59Z')});
+    expect(restored.ledger('manual')).toEqual(repository.ledger('manual'));
+    expect(new PortfolioService(restored).allocations('manual').positions).toEqual(service.allocations('manual').positions);
   });
   it('rejects PAPER, missing and future edits without changing the original',() => {
     const {service,repository} = setup();
