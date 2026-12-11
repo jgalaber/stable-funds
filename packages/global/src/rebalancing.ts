@@ -1,5 +1,6 @@
 import { apportion } from './allocation.js';
 import { InstrumentRegistry } from './instruments.js';
+import { blockHoldingValues } from './holdings.js';
 import type { BlockValuation, GlobalAsset, GlobalBlock, GlobalOperation, GlobalState, OperationType, RebalanceOperationPreview, RebalanceProposal } from './types.js';
 import { GLOBAL_BLOCKS } from './utils.js';
 
@@ -17,13 +18,7 @@ export class RebalancingService {
   constructor(private readonly now: () => Date = () => new Date()) {}
 
   valuations(state: GlobalState): BlockValuation[] {
-    const latest = new Map<GlobalBlock, { amountCents: number; effectiveAt: string; createdAt: string }>();
-    for (const valuation of state.valuations) {
-      const previous = latest.get(valuation.block);
-      if (!previous || valuation.effectiveAt > previous.effectiveAt || valuation.effectiveAt === previous.effectiveAt && valuation.createdAt >= previous.createdAt) {
-        latest.set(valuation.block, valuation);
-      }
-    }
+    const latest = blockHoldingValues(state);
     const complete = GLOBAL_BLOCKS.every(block => latest.has(block));
     const total = complete ? GLOBAL_BLOCKS.reduce((sum, block) => sum + latest.get(block)!.amountCents, 0) : null;
     if (total !== null && !Number.isSafeInteger(total)) throw new RangeError('Portfolio valuation exceeds safe cents');

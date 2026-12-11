@@ -26,6 +26,17 @@ export interface ExecutionInput {
 }
 export interface ExecutionRecord extends ExecutionInput { id: string; createdAt: string }
 
+export interface HoldingInput {
+  instrumentId: string; investedCents: number; valueCents: number; effectiveAt: string;
+  kind: 'OPENING' | 'CONTRIBUTION' | 'VALUATION';
+}
+export interface HoldingRecord extends HoldingInput {
+  id: string; createdAt: string; coveredExecutionIds: readonly string[];
+}
+export interface InstrumentHolding {
+  instrumentId: string; investedCents: number; valueCents: number | null; effectiveAt: string | null;
+}
+
 export interface GlobalOperation {
   id: string; planId: string | null; block: GlobalBlock; asset: GlobalAsset;
   instrumentId: string | null; type: OperationType; status: OperationStatus;
@@ -73,6 +84,7 @@ export interface GlobalPerformance {
 
 export interface GlobalDashboard {
   config: GlobalConfig; plan: MonthlyPlan | null; operations: readonly GlobalOperation[];
+  holdings: readonly InstrumentHolding[];
   valuations: readonly BlockValuation[]; performance: GlobalPerformance;
   pendingCount: number; completedCount: number; dataStatus: 'CURRENT' | 'STALE' | 'UNAVAILABLE';
   lastSignalSession: string | null; nextContributionSession: string | null;
@@ -83,5 +95,6 @@ export interface GlobalState {
   schemaVersion: 1; config: GlobalConfig; instruments: readonly Instrument[];
   plans: readonly MonthlyPlan[]; operations: readonly GlobalOperation[];
   valuations: readonly GlobalValuation[]; stockReserveCents: number;
+  holdingRecords?: readonly HoldingRecord[];
   projection: ProjectionScenario;
 }

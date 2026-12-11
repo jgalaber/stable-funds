@@ -3,11 +3,12 @@ import { AllocationService } from './allocation.js';
 import { initialGlobalState } from './config.js';
 import { ExecutionLedger } from './execution-ledger.js';
 import { InstrumentRegistry } from './instruments.js';
+import { instrumentHoldings, recordHolding, validateHoldingRecords } from './holdings.js';
 import { MonthlyPlanService } from './monthly-plan.js';
 import { ProjectionService } from './projection.js';
 import { RebalancingService } from './rebalancing.js';
 import type {
-  ExecutionInput, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState,
+  ExecutionInput, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState, HoldingInput, HoldingRecord,
   GlobalValuation, Instrument, InstrumentInput, MonthlyPlan, ProjectionPoint, ProjectionScenario, RebalanceProposal,
 } from './types.js';
 import { assertCents, copy } from './utils.js';
@@ -39,8 +40,9 @@ export class GlobalPortfolioEngine {
     assertCents(state.stockReserveCents, 'stockReserveCents');
     new InstrumentRegistry(state.instruments);
     if (state.config.v3.monthlyContributionCents !== this.allocation.v3Budget(state.config)) throw new RangeError('V3 budget must be exactly 60% of the global monthly total');
-    this.current = copy(state);
     this.now = options.now ?? (() => new Date());
+    this.current = copy({ ...state, holdingRecords: state.holdingRecords ?? [] });
+    validateHoldingRecords(this.current, this.now().toISOString().slice(0, 10));
     this.evaluation = options.evaluation;
     this.performance = options.performance;
     this.ledger = new ExecutionLedger(this.now);
@@ -85,6 +87,7 @@ export class GlobalPortfolioEngine {
     const performanceSeries = typeof this.performance === 'function' ? this.performance(this.state) : this.performance;
     return {
       config: this.getConfig(), plan: copy(plan), operations: copy(operations),
+      holdings: instrumentHoldings(this.current),
       valuations: this.rebalancing.valuations(this.current),
       performance: this.valuation.consolidate(this.current, performanceSeries),
       pendingCount: this.current.operations.filter(operation => ['PENDING', 'SUBMITTED', 'PARTIALLY_EXECUTED'].includes(operation.status)).length,
@@ -126,6 +129,12 @@ export class GlobalPortfolioEngine {
     return this.transition(id, operation => this.ledger.fail(operation, reason));
   }
 
+  recordHolding(input: HoldingInput): HoldingRecord {
+    const recorded = recordHolding(this.current, input, this.now);
+    this.current = recorded.state;
+    return copy(recorded.holding);
+  }
+
   recordValuation(input: { block: GlobalBlock; amountCents: number; effectiveAt: string }): GlobalValuation {
     const recorded = this.valuation.record(this.current, input);
     this.current = recorded.state;
@@ -145,7 +154,7 @@ export class GlobalPortfolioEngine {
   getProjection(rates?: ProjectionScenario): ProjectionPoint[] {
     const scenarios = rates ? copy(rates) : this.current.projection;
     const performance = this.valuation.consolidate(this.current);
-    const initialValueCents = this.current.plans.length === 0 && this.current.valuations.length === 0 ? 0 : performance.currentValueCents;
+    const initialValueCents = this.current.plans.length === 0 && this.current.valuations.length === 0 && !this.current.holdingRecords?.length && !this.current.operations.some(operation => operation.executions.length) ? 0 : performance.currentValueCents;
     const points = this.projections.project(
       this.current.config.monthlyTotalCents,
       initialValueCents,

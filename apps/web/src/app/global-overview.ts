@@ -23,6 +23,7 @@ const coreAssets: Record<string, string> = { WORLD: 'World', SP500: 'S&P 500', N
   template: `
     <header class="page-heading"><div><p class="eyebrow">PLAN GLOBAL MENSUAL</p><h1>Su plan, paso a paso</h1><p>Haga cada paso en su bróker y márquelo aquí. Nada se envía ni se ejecuta solo.</p></div><a routerLink="/instrumentos" class="button-link">Instrumentos y aportación</a></header>
     <app-resource-state [loading]="store.dashboard().loading" [error]="store.dashboard().error" />
+    <section class="panel"><p class="eyebrow">SU PUNTO DE PARTIDA</p><h2>¿Qué tiene invertido ahora?</h2><p>Registre lo que ya tiene en cada fondo o su primera aportación ejecutada. Son registros separados del plan mensual.</p><a routerLink="/cartera" class="button-link">Primera aportación y saldos por fondo</a></section>
     @if (store.dashboard().data; as dashboard) {
       <div class="data-strip" [class.warning-strip]="dashboard.dataStatus !== 'CURRENT'" role="status"><span class="status-dot" aria-hidden="true"></span><strong>{{ statusLabels[dashboard.dataStatus] }}</strong><span>Última señal del motor: {{ dashboard.lastSignalSession | day }}</span></div>
 
@@ -123,7 +124,7 @@ export class GlobalOverviewComponent {
         how: market
           ? ['Importe o actualice los datos de mercado.', 'El motor V3 calculará el reparto automáticamente, sin ajustar umbrales.', 'Vuelva aquí: el núcleo aparecerá dividido en sus pasos con importe.']
           : ['Vaya a Instrumentos y configure el fondo o valor de este bloque: nombre, entidad e ISIN.', 'Vuelva aquí: el paso mostrará el botón para marcarlo.'],
-        link: market ? { label: 'Actualizar datos de mercado', path: '/datos' } : { label: 'Configurar instrumento', path: '/instrumentos' },
+        link: market ? { label: 'Actualizar datos de mercado', path: '/global/datos' } : { label: 'Configurar instrumento', path: '/instrumentos' },
       };
     }
     const target = euros(operation.targetCents);

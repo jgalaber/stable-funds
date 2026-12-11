@@ -31,6 +31,80 @@ beforeEach(() => vi.stubGlobal('indexedDB', new IDBFactory()));
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('GlobalWorkspace persistence', () => {
+  it('round-trips an opening baseline covering existing monthly executions', async () => {
+    const options = { now: () => new Date('2026-12-15T12:00:00Z'), evaluation: () => evaluation('2026-12-10', { WORLD: 10000, SP500: 0, NASDAQ: 0, CASH: 0 }) };
+    const workspace = await GlobalWorkspace.open(options);
+    await workspace.mutate(service => {
+      service.createMonthlyPlan('2026-12');
+      const world = service.exportBackup().operations.find(operation => operation.asset === 'WORLD')!;
+      service.confirmOperation(world.id, { amountCents: 10000, effectiveAt: '2026-12-14' });
+      service.recordHolding({ instrumentId: 'world-myinvestor', kind: 'OPENING', investedCents: 50000, valueCents: 60000, effectiveAt: '2026-12-14' });
+      service.confirmOperation(world.id, { amountCents: 5000, effectiveAt: '2026-12-14' });
+    });
+    const previous = state(workspace);
+    expect(previous.holdingRecords?.[0]?.coveredExecutionIds).toHaveLength(1);
+    expect(workspace.service.getDashboard().holdings[0]).toMatchObject({ investedCents: 55000, valueCents: 65000 });
+    expect(workspace.service.getDashboard().performance.contributedCents).toBe(140000);
+    await workspace.importJson(workspace.exportJson());
+    const reopened = await GlobalWorkspace.open(options);
+    expect(state(reopened)).toEqual(previous);
+    expect(reopened.service.getDashboard().holdings[0]).toMatchObject({ investedCents: 55000, valueCents: 65000 });
+    expect(reopened.service.getDashboard().performance.contributedCents).toBe(140000);
+  });
+
+  it('persists opening cost, actual contributions and value-only updates through backup and reload', async () => {
+    const workspace = await GlobalWorkspace.open({ now: NOW });
+    const opening = { instrumentId: 'world-myinvestor', kind: 'OPENING' as const, investedCents: 50000, valueCents: 60000, effectiveAt: '2026-12-09' };
+    await Promise.all([
+      workspace.mutate(service => service.recordHolding(opening)),
+      workspace.mutate(service => service.recordHolding(opening)),
+    ]);
+    await workspace.mutate(service => service.recordHolding({ ...opening, kind: 'CONTRIBUTION', investedCents: 10000, valueCents: 9900, effectiveAt: '2026-12-10' }));
+    await workspace.mutate(service => service.recordHolding({ ...opening, kind: 'VALUATION', investedCents: 0, valueCents: 72000, effectiveAt: '2026-12-11' }));
+    const previous = state(workspace);
+    expect(previous.holdingRecords).toHaveLength(3);
+    expect(workspace.service.getDashboard().holdings[0]).toMatchObject({ investedCents: 60000, valueCents: 72000 });
+    expect(workspace.service.getDashboard().performance.contributedCents).toBe(60000);
+    await workspace.reload();
+    expect(state(workspace)).toEqual(previous);
+    await workspace.importJson(workspace.exportJson());
+    const reopened = await GlobalWorkspace.open({ now: NOW });
+    expect(state(reopened)).toEqual(previous);
+    expect(reopened.service.getDashboard().holdings).toEqual(workspace.service.getDashboard().holdings);
+  });
+
+  it('accepts old backups without holding records and rejects malformed holding records atomically', async () => {
+    const workspace = await GlobalWorkspace.open({ now: NOW });
+    const legacy = JSON.parse(workspace.exportJson()) as GlobalBackup;
+    delete legacy.holdingRecords;
+    await workspace.importJson(JSON.stringify(legacy));
+    expect(state(workspace).holdingRecords).toEqual([]);
+    await workspace.mutate(service => service.recordHolding({ instrumentId: 'world-myinvestor', kind: 'OPENING', investedCents: 10000, valueCents: 12000, effectiveAt: '2026-12-10' }));
+    const previous = state(workspace), backup = JSON.parse(workspace.exportJson()) as GlobalBackup;
+    const record = backup.holdingRecords![0]!;
+    const invalid = [
+      { ...backup, holdingRecords: null },
+      { ...backup, holdingRecords: [{ ...record, instrumentId: 'missing' }] },
+      { ...backup, holdingRecords: [{ ...record, investedCents: -1 }] },
+      { ...backup, holdingRecords: [{ ...record, valueCents: 0.1 }] },
+      { ...backup, holdingRecords: [{ ...record, effectiveAt: '2026-02-30' }] },
+      { ...backup, holdingRecords: [{ ...record, effectiveAt: '2026-12-12' }] },
+      { ...backup, holdingRecords: [{ ...record, kind: 'VALUATION' }] },
+      { ...backup, holdingRecords: [{ ...record, coveredExecutionIds: ['missing'] }] },
+      { ...backup, holdingRecords: [{ ...record, createdAt: 'not-an-instant' }] },
+      { ...backup, holdingRecords: [{ ...record, investedCents: Number.MAX_SAFE_INTEGER + 1 }] },
+      { ...backup, holdingRecords: [{ ...record, unknownField: 1 }] },
+      { ...backup, holdingRecords: [record, record] },
+      { ...backup, holdingRecords: [record, { ...record, id: 'different-id' }] },
+      { ...backup, holdingRecords: [record, { ...record, id: 'different-id', valueCents: 13000 }] },
+    ];
+    for (const candidate of invalid) {
+      await expect(workspace.importJson(JSON.stringify(candidate))).rejects.toThrow();
+      expect(state(workspace)).toEqual(previous);
+    }
+    expect(state(await GlobalWorkspace.open({ now: NOW }))).toEqual(previous);
+  });
+
   it('survives reload/reopen and persists superseding signals and a new month', async () => {
     let current = evaluation('2026-12-10', { WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 });
     const options = { now: NOW, evaluation: () => current };

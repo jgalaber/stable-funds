@@ -27,6 +27,8 @@ Las mutaciones entre pestañas detectan revisión concurrente y rechazan/solicit
 
 La copia autoritativa `LocalBackup` guarda carteras, revisiones de configuración, libro y mercado con auditorías. No guarda usuarios/propietarios/password/sesiones ni derivados potencialmente obsoletos. La restauración valida el documento completo antes de sustituir el espacio local y reconstruye snapshots/resultados/señales con el motor común. CSV del libro no permite restaurar el espacio de trabajo.
 
+La interfaz pública usa únicamente el libro global. `MarketStore` conserva `BrowserWorkspace` como frontera del mercado y sus auditorías, sin exponer pantallas ni gestión de carteras antiguas. Los datos personales antiguos permanecen almacenados, pero no se migran ni borran automáticamente. La copia global `stable-funds-global` incluye `holdingRecords` opcionales (saldo inicial, aportación independiente y valoración por instrumento), además de instrumentos, planes y ejecuciones; no incluye mercado. Las copias anteriores sin ese campo siguen siendo válidas. Las valoraciones no incrementan el coste; las ejecuciones cubiertas por un saldo inicial no se vuelven a sumar.
+
 ## Flujo y confianza
 
 1. Una herramienta local descarga proveedores reales o el usuario obtiene un dataset con procedencia.

@@ -6,13 +6,14 @@ La sección «Ejecución observada» registra únicamente lo ejercitado en esta 
 
 | Comprobación | Resultado observado |
 |---|---|
-| `pnpm test` | 206 pruebas aprobadas en 17 archivos; incluye apertura 100 % de cada Buy & Hold bajo configuración N15 y apertura 50/50 del control |
+| `pnpm test` | 255 pruebas aprobadas en 24 archivos; incluye saldos iniciales por instrumento, aportaciones independientes, actualización de valoración, persistencia y restauración |
 | Comparación N15 corregida | Web y CLI con RESEARCH_PERMISSIVE: estrategia 1.001.351,22 EUR, World 574.501,13 EUR y S&P 500 808.194,70 EUR; etiqueta principal V3 + Nasdaq 15 % |
 | Aportes directos en navegador | Inversión de 2.170 EUR registró 3 aportes directos: Nasdaq 813,75, MSCI World 813,75 y monetario 542,50; otra aportación manual de 600 EUR fue directa a S&P 500, sin traspasos, y persistió |
 | Revisión histórica con carteras | Reproducción con 6.128 sesiones ajustadas: mantener no cambió datos; aceptar reemplazó mercado/procedencia y conservó los 5 movimientos tras recargar |
 | Edición posterior en navegador | Rechazó confirmación anterior a su solicitud sin modificar datos; actualizó aporte a 4.900 EUR y traspaso vinculado a 1.800 EUR con fecha 10/12/2026, conservó IDs/enlaces y superó recarga y restauración JSON |
-| `pnpm build` | TypeScript y Angular de producción correctos; bundle inicial 537,79 kB, Rendimiento lazy |
+| `pnpm build` | TypeScript y Angular de producción correctos; bundle inicial 580,69 kB |
 | `pnpm smoke` | Contabilidad SYNTHETIC, idempotencia, rollback, JSON/CSV y CLI correctos |
+| Interfaz única y saldos | Navegador local: World coste 5.000 EUR/valor 5.400 EUR, actualizado a 5.500 EUR sin cambiar coste; primera compra Nasdaq 600 EUR; recarga y restauración JSON conservan los tres registros |
 | Docker Compose aislado | Solo nginx/web, healthy; imagen final sin Node, sin datos privados |
 | HTTP nginx | `/health` 200; `/api/v1/portfolios`, `/market.json` ausente, `/data/browser-backup.json` y `/.env` 404 |
 | Migración read-only | Una cartera PAPER, cero hechos MANUAL y 6.982 sesiones exportadas a `data/browser-backup.json`; sin credenciales |

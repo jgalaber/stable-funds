@@ -18,6 +18,6 @@ export const initialGlobalState = (): GlobalState => ({
   schemaVersion: 1,
   config: structuredClone(DEFAULT_GLOBAL_CONFIG),
   instruments: structuredClone(DEFAULT_INSTRUMENTS),
-  plans: [], operations: [], valuations: [], stockReserveCents: 0,
+  plans: [], operations: [], valuations: [], holdingRecords: [], stockReserveCents: 0,
   projection: { pessimistic: null, median: null, optimistic: null },
 });

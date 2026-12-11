@@ -2,7 +2,7 @@
 
 Seguimiento y simulación de fondos indexados, **100 % web estática**. Las carteras, configuraciones, movimientos y datos importados permanecen en IndexedDB de tu navegador. No hay backend, API financiera, usuarios, login, servidor SQLite ni conexión bancaria. No se envían órdenes a ningún bróker.
 
-El mismo motor TypeScript se utiliza en la web y en backtests offline. Se mantienen MANUAL, PAPER, V3, N15, DCA, operativa guiada y gráficos. Las reglas financieras no cambian con el despliegue estático: [contratos financieros implementados](docs/CONTRACTS.md) y [variante N15](docs/NASDAQ15.md). Esta documentación propia describe el código público; no redistribuye los documentos normativos originales aportados para el desarrollo.
+La interfaz única reúne **Pasos**, **Mi cartera**, **Análisis**, **Instrumentos**, **Proyección** y **Datos**. Permite declarar saldos iniciales y primeras compras por fondo, distinguiendo coste invertido y valor actual. La interfaz antigua se ha retirado sin borrar sus datos locales. El mismo motor TypeScript V3/N15 se utiliza en la web y en backtests offline: [contratos financieros implementados](docs/CONTRACTS.md), [variante N15](docs/NASDAQ15.md) y [guía de uso](docs/USER_GUIDE.md). No se redistribuyen los documentos normativos originales.
 
 Código público: [github.com/jgalaber/stable-funds](https://github.com/jgalaber/stable-funds). URL prevista de GitHub Pages: [jgalaber.github.io/stable-funds](https://jgalaber.github.io/stable-funds/); su disponibilidad depende de completar el despliegue. El hosting gratuito sirve solo la aplicación: no almacena carteras ni incluye un feed de mercado autorizado.
 

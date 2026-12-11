@@ -1,5 +1,6 @@
 import { calculateMetrics } from '@stable-funds/domain';
 import type { NavPoint } from '@stable-funds/contracts';
+import { blockHoldingValues, declaredContributedCents } from './holdings.js';
 import type { GlobalBlock, GlobalPerformance, GlobalState, GlobalValuation } from './types.js';
 import { activeRemaining, assertCents, assertDate, GLOBAL_BLOCKS } from './utils.js';
 
@@ -50,18 +51,14 @@ export class PortfolioValuationService {
     // A plan is money set aside only from its own month; before then just what has really been executed counts.
     const today = this.now().toISOString().slice(0, 10);
     const arrived = new Set(state.plans.filter(plan => plan.month <= today.slice(0, 7)).map(plan => plan.id));
-    const contributedCents = state.plans.reduce((sum, plan) => sum + (arrived.has(plan.id) ? plan.totalCents : plan.executedCents), 0);
+    const contributedCents = declaredContributedCents(state) + state.plans.reduce((sum, plan) => sum + (arrived.has(plan.id) ? plan.totalCents : plan.executedCents), 0);
     assertCents(contributedCents, 'contributedCents');
     // Only remainders of arrived plans are already contributed cash; annual sales are still inside block valuations.
     const pendingCents = state.operations.filter(operation => operation.planId !== null && arrived.has(operation.planId)).reduce((sum, operation) => sum + activeRemaining(operation), 0);
     assertCents(pendingCents, 'pendingCents');
     const reservedStockCents = state.plans.reduce((sum, plan) => sum + (arrived.has(plan.id) ? plan.reservedStockCents : 0), 0);
     assertCents(reservedStockCents, 'reservedStockCents');
-    const latest = new Map<GlobalBlock, GlobalValuation>();
-    for (const valuation of state.valuations) {
-      const previous = latest.get(valuation.block);
-      if (!previous || valuation.effectiveAt > previous.effectiveAt || valuation.effectiveAt === previous.effectiveAt && valuation.createdAt >= previous.createdAt) latest.set(valuation.block, valuation);
-    }
+    const latest = blockHoldingValues(state);
     const complete = GLOBAL_BLOCKS.every(block => latest.has(block));
     const investedCents = complete ? GLOBAL_BLOCKS.reduce((sum, block) => sum + latest.get(block)!.amountCents, 0) : null;
     const currentValueCents = investedCents === null ? null : investedCents + pendingCents + reservedStockCents;
@@ -79,6 +76,7 @@ export class PortfolioValuationService {
     if (!GLOBAL_BLOCKS.includes(input.block)) throw new RangeError('Invalid global block');
     assertCents(input.amountCents, 'amountCents');
     assertDate(input.effectiveAt, 'effectiveAt');
+    if (input.effectiveAt > this.now().toISOString().slice(0, 10)) throw new RangeError('Valuation cannot be future dated');
     const identical = state.valuations.find(valuation => valuation.block === input.block && valuation.effectiveAt === input.effectiveAt && valuation.amountCents === input.amountCents);
     if (identical) return { state, valuation: identical };
     const base = `valuation:${input.block.toLowerCase()}:${input.effectiveAt}`;

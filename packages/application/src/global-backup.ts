@@ -1,5 +1,5 @@
 import type { GlobalAsset, GlobalBlock, GlobalState, Instrument, OperationStatus, OperationType } from '@stable-funds/global';
-import { AllocationService, GLOBAL_PORTFOLIO_ID, GLOBAL_WEIGHTS_BPS, InstrumentRegistry } from '@stable-funds/global';
+import { AllocationService, GLOBAL_PORTFOLIO_ID, GLOBAL_WEIGHTS_BPS, InstrumentRegistry, validateHoldingRecords } from '@stable-funds/global';
 import { validateConfig } from '@stable-funds/domain';
 import type { StrategyConfig } from '@stable-funds/contracts';
 import { GlobalRepository } from '@stable-funds/infrastructure';
@@ -62,10 +62,10 @@ function blocks(value: unknown): Record<string, unknown> {
   return record;
 }
 
-export function validateGlobalState(value: unknown): GlobalState {
+export function validateGlobalState(value: unknown, today = new Date().toISOString().slice(0, 10)): GlobalState {
   json(value);
   const allocation = new AllocationService();
-  const state = object(value, ['schemaVersion', 'config', 'instruments', 'plans', 'operations', 'valuations', 'stockReserveCents', 'projection']);
+  const state = object(value, ['schemaVersion', 'config', 'instruments', 'plans', 'operations', 'valuations', 'stockReserveCents', 'projection'], ['holdingRecords']);
   if (state.schemaVersion !== 1) throw new Error('Versión de estado global incompatible');
   const config = object(state.config, ['id', 'monthlyTotalCents', 'weightsBps', 'v3']);
   if (config.id !== GLOBAL_PORTFOLIO_ID) throw new Error('Identidad de cartera global inválida');
@@ -145,21 +145,29 @@ export function validateGlobalState(value: unknown): GlobalState {
     unique(valuationIds, valuation.id);
     if (!BLOCKS.includes(valuation.block as GlobalBlock)) throw new Error('Bloque de valoración inválido');
     cents(valuation.amountCents, 'valuation.amountCents'); date(valuation.effectiveAt); instant(valuation.createdAt);
+    if (valuation.effectiveAt > today) throw new Error('La valoración no puede tener fecha futura');
   }
+  const holdingRecords = state.holdingRecords === undefined ? [] : list(state.holdingRecords, 'holdingRecords');
+  for (const value of holdingRecords) {
+    const holding = object(value, ['id', 'instrumentId', 'kind', 'investedCents', 'valueCents', 'effectiveAt', 'createdAt', 'coveredExecutionIds']);
+    instant(holding.createdAt);
+    list(holding.coveredExecutionIds, 'coveredExecutionIds').forEach(id => text(id, 'execution ID', 200));
+  }
+  validateHoldingRecords({ ...(state as unknown as GlobalState), holdingRecords: holdingRecords as unknown as NonNullable<GlobalState['holdingRecords']> }, today);
   cents(state.stockReserveCents, 'stockReserveCents');
   const projection = object(state.projection, ['pessimistic', 'median', 'optimistic']);
   for (const key of ['pessimistic', 'median', 'optimistic'] as const) {
     const rate = projection[key];
     if (rate !== null && (typeof rate !== 'number' || !Number.isFinite(rate) || rate < -1)) throw new Error('Escenario de proyección inválido');
   }
-  return { ...(state as unknown as GlobalState), config: { ...(config as unknown as GlobalState['config']), v3 }, instruments };
+  return { ...(state as unknown as GlobalState), config: { ...(config as unknown as GlobalState['config']), v3 }, instruments, holdingRecords: holdingRecords as unknown as NonNullable<GlobalState['holdingRecords']> };
 }
 
-export function restoreGlobalBackup(value: unknown): GlobalRepository {
+export function restoreGlobalBackup(value: unknown, today = new Date().toISOString().slice(0, 10)): GlobalRepository {
   json(value);
-  const backup = object(value, ['format', 'version', 'exportedAt', 'schemaVersion', 'config', 'instruments', 'plans', 'operations', 'valuations', 'stockReserveCents', 'projection']);
+  const backup = object(value, ['format', 'version', 'exportedAt', 'schemaVersion', 'config', 'instruments', 'plans', 'operations', 'valuations', 'stockReserveCents', 'projection'], ['holdingRecords']);
   if (backup.format !== 'stable-funds-global' || backup.version !== 1) throw new Error('Formato o versión de backup global no compatible');
   instant(backup.exportedAt);
   const { format, version, exportedAt, ...state } = backup;
-  return new GlobalRepository(validateGlobalState(state));
+  return new GlobalRepository(validateGlobalState(state, today));
 }

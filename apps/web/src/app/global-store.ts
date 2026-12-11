@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { GlobalWorkspace } from '@stable-funds/application/global';
-import type { ExecutionInput, GlobalBlock, GlobalDashboard, Instrument, InstrumentInput, ProjectionPoint, ProjectionScenario } from '@stable-funds/global';
+import type { ExecutionInput, GlobalBlock, GlobalDashboard, HoldingInput, Instrument, InstrumentInput, ProjectionPoint, ProjectionScenario } from '@stable-funds/global';
 import { errorMessage, type Resource } from './store';
 
 const empty = <T>(): Resource<T> => ({ data: null, loading: false, error: null });
@@ -55,6 +55,9 @@ export class GlobalStore {
   }
   saveInstrument(input: InstrumentInput): Promise<boolean> {
     return this.run(service => service.saveInstrument(input), 'Instrumento guardado en este navegador. Revise sus datos antes de registrar operaciones.');
+  }
+  recordHolding(input: HoldingInput): Promise<boolean> {
+    return this.run(service => service.recordHolding(input), 'Registro de cartera guardado. No se ha enviado ninguna orden.');
   }
   submitOperation(id: string, input: ExecutionInput): Promise<boolean> {
     return this.run(service => service.submitOperation(id, input), 'Operación marcada como enviada. El envío no equivale a una ejecución.');

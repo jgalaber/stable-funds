@@ -1,5 +1,5 @@
 import type { StrategyConfig } from '@stable-funds/contracts';
-import type { ExecutionInput, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState, GlobalValuation, Instrument, InstrumentInput, MonthlyPlan, ProjectionPoint, ProjectionScenario, RebalanceProposal } from '@stable-funds/global';
+import type { ExecutionInput, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState, GlobalValuation, HoldingInput, HoldingRecord, Instrument, InstrumentInput, MonthlyPlan, ProjectionPoint, ProjectionScenario, RebalanceProposal } from '@stable-funds/global';
 import { GlobalPortfolioEngine } from '@stable-funds/global';
 import { BrowserStorage, GlobalRepository, LocalRepository } from '@stable-funds/infrastructure';
 import { PortfolioService } from './index.js';
@@ -45,6 +45,7 @@ export class GlobalPortfolioService {
   confirmOperation(id: string, input: ExecutionInput): GlobalOperation { return this.change(engine => engine.confirmOperation(id, input)); }
   cancelOperation(id: string, reason: string): GlobalOperation { return this.change(engine => engine.cancelOperation(id, reason)); }
   failOperation(id: string, reason: string): GlobalOperation { return this.change(engine => engine.failOperation(id, reason)); }
+  recordHolding(input: HoldingInput): HoldingRecord { return this.change(engine => engine.recordHolding(input)); }
   recordValuation(input: { block: GlobalBlock; amountCents: number; effectiveAt: string }): GlobalValuation { return this.change(engine => engine.recordValuation(input)); }
   annualReview(year?: number): RebalanceProposal { return this.engine().annualReview(year); }
   confirmAnnualReview(year?: number): GlobalOperation[] { return this.change(engine => engine.confirmAnnualReview(year)); }
@@ -72,9 +73,9 @@ export class GlobalWorkspace {
   static async open(options: { now?: () => Date; evaluation?: (config: StrategyConfig) => V3Evaluation } = {}): Promise<GlobalWorkspace> {
     const storage = await BrowserStorage.open();
     const stored = await storage.loadGlobal();
-    const repository = new GlobalRepository(validateGlobalState(stored.global));
-    const v3Repository = new LocalRepository({ ...stored.personal, market: stored.market });
     const now = options.now ?? (() => new Date());
+    const repository = new GlobalRepository(validateGlobalState(stored.global, now().toISOString().slice(0, 10)));
+    const v3Repository = new LocalRepository({ ...stored.personal, market: stored.market });
     const v3 = new PortfolioService(v3Repository, { now });
     const evaluation = options.evaluation ?? (config => v3.evaluateV3(config));
     return new GlobalWorkspace(storage, repository, v3Repository, now, stored.revision, evaluation);
@@ -104,14 +105,14 @@ export class GlobalWorkspace {
   }
   importJson(text: string): Promise<void> {
     return this.enqueue(async () => {
-      const candidate = restoreGlobalBackup(JSON.parse(text));
+      const candidate = restoreGlobalBackup(JSON.parse(text), this.now().toISOString().slice(0, 10));
       await this.commit(candidate);
     });
   }
   reload(): Promise<void> {
     return this.enqueue(async () => {
       const stored = await this.storage.loadGlobal();
-      const candidate = new GlobalRepository(validateGlobalState(stored.global));
+      const candidate = new GlobalRepository(validateGlobalState(stored.global, this.now().toISOString().slice(0, 10)));
       const v3Candidate = new LocalRepository({ ...stored.personal, market: stored.market });
       this.repository.replaceWith(candidate);
       this.v3Repository.replaceWith(v3Candidate);

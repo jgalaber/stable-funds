@@ -2,6 +2,7 @@ export { AllocationService, apportion } from './allocation.js';
 export { DEFAULT_GLOBAL_CONFIG, DEFAULT_INSTRUMENTS, GLOBAL_WEIGHTS_BPS, initialGlobalState } from './config.js';
 export { GlobalPortfolioEngine, type GlobalPortfolioEngineOptions } from './engine.js';
 export { ExecutionLedger } from './execution-ledger.js';
+export { validateHoldingRecords } from './holdings.js';
 export { InstrumentRegistry } from './instruments.js';
 export { MonthlyPlanService } from './monthly-plan.js';
 export { PerformanceAnalyticsService, PortfolioValuationService, type PerformanceBase, type PerformanceSeries } from './valuation.js';
