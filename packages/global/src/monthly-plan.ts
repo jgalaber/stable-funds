@@ -41,7 +41,7 @@ export class MonthlyPlanService {
       const candidates = existing.filter(operation => keyOf(operation) === keyOf(wanted) && operation.status !== 'SUPERSEDED');
       const active = candidates.find(operation => ['PENDING', 'SUBMITTED', 'PARTIALLY_EXECUTED'].includes(operation.status));
       const current = active ?? candidates.at(-1);
-      if (current && current.status !== 'PENDING') {
+      if (current && ['SUBMITTED', 'PARTIALLY_EXECUTED', 'SETTLED'].includes(current.status)) {
         kept.add(current.id);
         continue;
       }
@@ -64,7 +64,7 @@ export class MonthlyPlanService {
         settlementDue: null, createdAt: timestamp, updatedAt: timestamp, executions: [],
         supersededBy: null, failureReason: null,
       };
-      if (current) {
+      if (current?.status === 'PENDING') {
         const index = next.operations.findIndex(operation => operation.id === current.id);
         next.operations[index] = this.ledger.supersede(current, id);
       }

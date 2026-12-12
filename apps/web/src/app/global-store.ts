@@ -73,7 +73,12 @@ export class GlobalStore {
     return this.run(service => service.confirmOperation(id, input), 'Ejecución añadida al historial. El importe pendiente se ha recalculado.');
   }
   cancelOperation(id: string, reason: string): Promise<boolean> {
-    return this.run(service => service.cancelOperation(id, reason), 'Operación cancelada. El historial anterior se conserva.');
+    return this.run(service => {
+      const cancelled = service.cancelOperation(id, reason);
+      const plan = service.exportBackup().plans.at(-1);
+      if (plan) service.refreshPlan(plan.id);
+      return cancelled;
+    }, 'Operación cancelada y plan pendiente regenerado. El historial anterior se conserva.');
   }
   failOperation(id: string, reason: string): Promise<boolean> {
     return this.run(service => service.failOperation(id, reason), 'Operación marcada como fallida. El motivo queda registrado.');

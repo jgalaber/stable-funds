@@ -14,7 +14,7 @@ const evaluation = (weights: WeightsBps | null = target, session = '2026-01-14')
 });
 const engine = (state = initialGlobalState(), value: V3Evaluation | null = evaluation()) => new GlobalPortfolioEngine(state, { now, evaluation: value ?? { asOf: null, target: null, signal: null, executionNotBefore: null, nextContributionSession: '2026-01-16', dataStatus: 'UNAVAILABLE', signalDetail: null } });
 const operation = (state: GlobalState, block: string, asset: string): GlobalOperation => {
-  const found = state.operations.find(item => item.block === block && item.asset === asset && item.status !== 'SUPERSEDED');
+  const found = state.operations.find(item => item.block === block && item.asset === asset && !['SUPERSEDED', 'CANCELLED', 'FAILED'].includes(item.status));
   if (!found) throw new Error(`Missing ${block}/${asset}`);
   return found;
 };
@@ -203,6 +203,23 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
     expect(regenerated.operations.filter(item => item.block === 'V3' && item.status !== 'SUPERSEDED')).toHaveLength(3);
     recovered.createMonthlyPlan('2026-01');
     expect(recovered.exportBackup()).toEqual(regenerated);
+  });
+
+  it('regenerates the current target after cancelling an invalid submitted cash fallback', () => {
+    const service = engine(initialGlobalState(), evaluation({ WORLD: 0, SP500: 0, NASDAQ: 0, CASH: 10000 }));
+    service.saveInstrument({ id: 'cash-test', asset: 'CASH', name: 'Cash fixture', isin: 'LU0261952922', entity: 'Test', currency: 'EUR', kind: 'FUND', taxDeferred: true, costBps: null });
+    service.createMonthlyPlan('2026-01');
+    const cash = operation(service.exportBackup(), 'V3', 'CASH');
+    service.submitOperation(cash.id, { amountCents: 60000, effectiveAt: '2026-01-16' });
+    service.cancelOperation(cash.id, 'Descartar fallback monetario erróneo');
+    const recovered = new GlobalPortfolioEngine(service.exportBackup(), { now, evaluation: evaluation({ WORLD: 3750, SP500: 0, NASDAQ: 3750, CASH: 2500 }) });
+    recovered.createMonthlyPlan('2026-01');
+    const state = recovered.exportBackup();
+    expect(state.operations.find(item => item.id === cash.id)).toMatchObject({ status: 'CANCELLED', failureReason: 'Descartar fallback monetario erróneo' });
+    expect(operation(state, 'V3', 'WORLD').targetCents).toBe(22500);
+    expect(operation(state, 'V3', 'NASDAQ').targetCents).toBe(22500);
+    expect(operation(state, 'V3', 'CASH').targetCents).toBe(15000);
+    expect(state.operations.filter(item => item.block === 'V3' && !['CANCELLED', 'SUPERSEDED'].includes(item.status))).toHaveLength(3);
   });
 
   it('preserves submitted V3 operations while stale and does not create replacement transfers', () => {

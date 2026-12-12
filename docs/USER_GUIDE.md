@@ -26,7 +26,7 @@ Cada plan reparte la aportación configurable entre cinco bloques: Núcleo V3 60
 **Pasos** muestra una tarjeta por acción con importe, instrucciones numeradas y botón de marcaje. Marca primero **Enviado** y, cuando se ejecute realmente, **Realizado**. Una ejecución parcial deja el resto pendiente; una tarjeta liquidada muestra un check. Preparar o marcar pasos nunca envía dinero ni órdenes al bróker.
 
 - Sin instrumento confirmado o mercado suficiente, el paso indica qué falta y no ofrece una ejecución ficticia. **Con datos V3 retrasados o ausentes no se genera ninguna suscripción V3 ni se convierte el presupuesto en monetario.** Al recuperar datos actuales, los pasos pendientes se regeneran con el objetivo real.
-- Una nueva sesión revisa solo los pasos pendientes; los enviados o ejecutados se conservan.
+- Una nueva sesión revisa solo los pasos pendientes; los enviados o ejecutados se conservan. Si un envío fue erróneo y aún no se ha ejecutado, puedes **Cancelarlo**: deja de aparecer en el plan activo, conserva su historial y el plan pendiente se regenera con la señal vigente.
 - No se permite registrar una ejecución con fecha futura ni anterior a la mínima del paso.
 - Cancelar o marcar fallida requiere un motivo y conserva el historial. Corregir una ejecución liquidada añade un registro, no reescribe los anteriores.
 - Stock picking sin acción seleccionada queda como reserva, sin inventar compras.

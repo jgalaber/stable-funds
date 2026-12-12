@@ -61,7 +61,7 @@ const coreAssets: Record<string, string> = { WORLD: 'World', SP500: 'S&P 500', N
               <div class="step-actions">
                 @switch (step.status) {
                   @case ('PENDING') { @if (step.operation; as operation) { <button type="button" class="primary check-button" (click)="executionDialog().open(operation, 'submit')" [disabled]="store.busy() || !step.ready"><span aria-hidden="true">✓</span>Marcar como enviado</button><button type="button" class="quiet" (click)="openStatus(operation, 'cancel')" [disabled]="store.busy()">Cancelar</button> } }
-                  @case ('SUBMITTED') { @if (step.operation; as operation) { <button type="button" class="primary check-button" (click)="executionDialog().open(operation, 'confirm')" [disabled]="store.busy() || !step.ready"><span aria-hidden="true">✓</span>Marcar como realizado</button><button type="button" class="quiet" (click)="openStatus(operation, 'fail')" [disabled]="store.busy()">Marcar fallida</button> } }
+                  @case ('SUBMITTED') { @if (step.operation; as operation) { <button type="button" class="primary check-button" (click)="executionDialog().open(operation, 'confirm')" [disabled]="store.busy() || !step.ready"><span aria-hidden="true">✓</span>Marcar como realizado</button><button type="button" class="quiet" (click)="openStatus(operation, 'cancel')" [disabled]="store.busy()">Cancelar</button><button type="button" class="quiet" (click)="openStatus(operation, 'fail')" [disabled]="store.busy()">Marcar fallida</button> } }
                   @case ('PARTIALLY_EXECUTED') { @if (step.operation; as operation) { <button type="button" class="primary check-button" (click)="executionDialog().open(operation, 'confirm')" [disabled]="store.busy() || !step.ready"><span aria-hidden="true">✓</span>Marcar el resto como realizado</button><button type="button" class="quiet" (click)="openStatus(operation, 'fail')" [disabled]="store.busy()">Marcar fallida</button> } }
                   @case ('SETTLED') { @if (step.operation; as operation) { <button type="button" class="quiet" (click)="executionDialog().open(operation, 'correct')" [disabled]="store.busy()">Añadir corrección</button> } }
                 }
@@ -109,7 +109,7 @@ export class GlobalOverviewComponent {
     if (!dashboard?.plan) return [];
     const reservedStockCents = dashboard.plan.reservedStockCents;
     return this.blockOrder.flatMap(block => {
-      const operations = dashboard.operations.filter(operation => operation.block === block && operation.status !== 'SUPERSEDED');
+      const operations = dashboard.operations.filter(operation => operation.block === block && !['SUPERSEDED', 'CANCELLED', 'FAILED'].includes(operation.status));
       if (block === 'V3' && !operations.length && dashboard.dataStatus !== 'CURRENT') return [{
         id: 'v3-market-blocked', block, title: 'Núcleo V3 · esperando datos', amountCents: null, status: 'BLOCKED', operation: null, ready: false,
         lead: 'No hay instrucciones V3 ejecutables. Los datos retrasados o ausentes no se convierten en una compra de monetario.',
@@ -126,7 +126,8 @@ export class GlobalOverviewComponent {
 
   private operationCard(dashboard: GlobalDashboard, operation: GlobalOperation): StepCard {
     const instrument = this.store.instruments().find(item => item.id === operation.instrumentId) ?? null;
-    const base = { id: operation.id, block: operation.block, operation, failure: operation.failureReason, detail: operation.reason };
+    const invalidCashFallback = operation.block === 'V3' && operation.asset === 'CASH' && operation.executedCents === 0 && operation.reason === 'V3_N15 target is unavailable or stale; no executable order was generated';
+    const base = { id: operation.id, block: operation.block, operation, failure: invalidCashFallback ? 'Este paso procede del antiguo fallback incorrecto. No lo ejecute; cancélelo para regenerar el reparto con la señal actual.' : operation.failureReason, detail: operation.reason };
     if (operation.instrumentId === null) {
       const market = operation.block === 'V3' && dashboard.dataStatus !== 'CURRENT';
       return {
