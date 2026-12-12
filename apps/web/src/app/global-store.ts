@@ -54,7 +54,12 @@ export class GlobalStore {
     return this.run(service => service.createMonthlyPlan(month), 'Plan mensual preparado. Ninguna operación se ha enviado ni ejecutado.');
   }
   saveInstrument(input: InstrumentInput): Promise<boolean> {
-    return this.run(service => service.saveInstrument(input), 'Instrumento guardado en este navegador. Revise sus datos antes de registrar operaciones.');
+    return this.run(service => {
+      const saved = service.saveInstrument(input);
+      const plan = service.exportBackup().plans.at(-1);
+      if (plan) service.refreshPlan(plan.id);
+      return saved;
+    }, 'Instrumento guardado y pasos pendientes actualizados. Los pasos enviados o ejecutados no han cambiado.');
   }
   recordHolding(input: HoldingInput): Promise<boolean> {
     return this.run(service => service.recordHolding(input), 'Registro de cartera guardado. No se ha enviado ninguna orden.');

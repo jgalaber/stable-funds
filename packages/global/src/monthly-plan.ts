@@ -133,7 +133,7 @@ export class MonthlyPlanService {
       }
     } else if (targets.V3 > 0) {
       operations.push({
-        block: 'V3', asset: 'CASH', instrumentId: null, type: 'SUBSCRIPTION', targetCents: targets.V3,
+        block: 'V3', asset: 'CASH', instrumentId: registry.forAsset('CASH')?.id ?? null, type: 'SUBSCRIPTION', targetCents: targets.V3,
         notBefore, signalSession,
         reason: 'V3_N15 target is unavailable or stale; no executable order was generated',
       });

@@ -124,6 +124,29 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
     expect(service.exportBackup().plans).toHaveLength(2);
   });
 
+  it('binds a newly configured monetary fund to the pending defensive step', () => {
+    const service = engine(initialGlobalState(), evaluation({ WORLD: 0, SP500: 0, NASDAQ: 0, CASH: 10000 }));
+    service.createMonthlyPlan('2026-01');
+    const before = operation(service.exportBackup(), 'V3', 'CASH');
+    expect(before.instrumentId).toBeNull();
+    service.saveInstrument({ id: 'cash-test', asset: 'CASH', name: 'Synthetic money market', isin: 'LU0261952922', entity: 'Test broker', currency: 'EUR', kind: 'FUND', taxDeferred: true, costBps: null });
+    service.refreshPlan('global-2026-01');
+    const after = operation(service.exportBackup(), 'V3', 'CASH');
+    expect(after.instrumentId).toBe('cash-test');
+    expect(after.targetCents).toBe(60000);
+    expect(after.status).toBe('PENDING');
+    expect(service.exportBackup().operations.find(item => item.id === before.id)?.status).toBe('SUPERSEDED');
+    expect(service.exportBackup().operations.filter(item => item.asset === 'CASH' && item.status !== 'SUPERSEDED')).toHaveLength(1);
+  });
+
+  it('binds configured cash even when the V3 target is unavailable', () => {
+    const state = initialGlobalState();
+    const withCash = { ...state, instruments: [...state.instruments, { id: 'cash-test', asset: 'CASH' as const, name: 'Synthetic money market', isin: 'LU0261952922', entity: 'Test broker', currency: 'EUR' as const, kind: 'FUND' as const, taxDeferred: true, costBps: null }] };
+    const service = engine(withCash, evaluation(null));
+    service.createMonthlyPlan('2026-01');
+    expect(operation(service.exportBackup(), 'V3', 'CASH')).toMatchObject({ instrumentId: 'cash-test', targetCents: 60000, status: 'PENDING' });
+  });
+
   it('keeps healthcare, gold, bitcoin, SP500 and CASH pending without executable instruments', () => {
     const state = initialGlobalState();
     const without = { ...state, instruments: state.instruments.filter(item => item.asset === 'WORLD' || item.asset === 'NASDAQ') };
