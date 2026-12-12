@@ -6,7 +6,7 @@ La sección «Ejecución observada» registra únicamente lo ejercitado en esta 
 
 | Comprobación | Resultado observado |
 |---|---|
-| `pnpm test` | 269 pruebas aprobadas en 24 archivos; DCA100, defensas, escalones, céntimos, migración persistente y conservación de operaciones |
+| `pnpm test` | 270 pruebas aprobadas en 24 archivos; DCA100, defensas, escalones, céntimos, migración persistente y conservación de operaciones |
 | Backtest DCA100 | CLI con paquete original: 6.955 sesiones (10/03/1999–30/10/2026), 5.000 EUR/400 EUR mensuales, tránsito 4 y 10 pb; CAGR 11,4050 %, drawdown −28,5785 %, Sharpe 0,8120, Calmar 0,3991, final 1.261.623,72 EUR; señales idénticas a DCA75. [Detalle y diferencia externa](NASDAQ15.md#reproducción-dca100--12122026) |
 | Comparación N15 corregida | Web y CLI con RESEARCH_PERMISSIVE: estrategia 1.001.351,22 EUR, World 574.501,13 EUR y S&P 500 808.194,70 EUR; etiqueta principal V3 + Nasdaq 15 % |
 | Aportes directos en navegador | Inversión de 2.170 EUR registró 3 aportes directos: Nasdaq 813,75, MSCI World 813,75 y monetario 542,50; otra aportación manual de 600 EUR fue directa a S&P 500, sin traspasos, y persistió |
@@ -19,6 +19,7 @@ La sección «Ejecución observada» registra únicamente lo ejercitado en esta 
 | Bloqueo y recuperación V3 | Navegador local: plan sin mercado sin instrucciones V3 ni importe de compra; tras importar feed público se regenera 225 EUR World + 225 EUR Nasdaq + 150 EUR monetario, sin duplicidades; Señales y Pasos comparten objetivo y fechas diferenciadas |
 | Envío erróneo cancelable | Reproducido fallback antiguo SUBMITTED de 600 EUR a CASH: advertencia visible y cancelación explícita; historial CANCELLED conservado, retirado del plan activo y regeneración 225/225/150 EUR |
 | Importación con instrumentos | Copia con World, Nasdaq, Groupama y JPM Healthcare configurados pero pasos `instrumentId=null`: al importar se vinculan automáticamente 225/225/150/100 EUR y quedan pendientes, sin envíos |
+| Actualizar con envío inválido | Regresión de pasos SUBMITTED sin instrumento/ejecuciones: se cancelan en historial y se recrean vinculados; envíos con instrumento válido permanecen SUBMITTED y no se duplican |
 | Señales y reparto | Feed público importado en navegador: señal 30/11/2026 con World 37,5 %, Nasdaq 37,5 %, CASH 25 %, volatilidad 24,94 %, escalón 15 % y sin bloqueo. Plan V3 de 600 EUR: 225 EUR World + 225 EUR Nasdaq + 150 EUR monetario |
 | Aviso de balanceo V3 | Navegador con cartera completa y objetivo 37,5/37,5/25: alerta visible, 275 EUR World→Nasdaq y 50 EUR World→monetario; sin mutación al calcular, persistencia tras recarga y bloqueo si faltan valoraciones o hay traspasos pendientes |
 | Docker Compose aislado | Solo nginx/web, healthy; imagen final sin Node, sin datos privados |

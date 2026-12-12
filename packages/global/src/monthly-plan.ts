@@ -39,9 +39,9 @@ export class MonthlyPlanService {
 
     for (const wanted of desired) {
       const candidates = existing.filter(operation => keyOf(operation) === keyOf(wanted) && operation.status !== 'SUPERSEDED');
-      const active = candidates.find(operation => ['PENDING', 'SUBMITTED', 'PARTIALLY_EXECUTED'].includes(operation.status));
+      const active = candidates.find(operation => ['PENDING', 'SUBMITTED', 'PARTIALLY_EXECUTED'].includes(operation.status) && (operation.status === 'PENDING' || operation.instrumentId !== null || operation.executedCents > 0));
       const current = active ?? candidates.at(-1);
-      if (current && ['SUBMITTED', 'PARTIALLY_EXECUTED', 'SETTLED'].includes(current.status)) {
+      if (current && (current.status === 'SETTLED' || ['SUBMITTED', 'PARTIALLY_EXECUTED'].includes(current.status) && (current.instrumentId !== null || current.executedCents > 0))) {
         kept.add(current.id);
         continue;
       }
@@ -51,7 +51,7 @@ export class MonthlyPlanService {
       }
       let constrained = wanted;
       if (wanted.block === 'V3') {
-        const committedCents = existing.filter(operation => operation.block === 'V3' && ['SUBMITTED', 'PARTIALLY_EXECUTED', 'SETTLED'].includes(operation.status))
+        const committedCents = existing.filter(operation => operation.block === 'V3' && ['SUBMITTED', 'PARTIALLY_EXECUTED', 'SETTLED'].includes(operation.status) && (operation.status === 'SETTLED' || operation.instrumentId !== null || operation.executedCents > 0))
           .reduce((sum, operation) => sum + operation.targetCents, 0);
         const targetCents = Math.min(wanted.targetCents, Math.max(0, blockTargets.V3 - committedCents));
         if (targetCents === 0) continue;
@@ -67,6 +67,9 @@ export class MonthlyPlanService {
       if (current?.status === 'PENDING') {
         const index = next.operations.findIndex(operation => operation.id === current.id);
         next.operations[index] = this.ledger.supersede(current, id);
+      } else if (current && current.instrumentId === null && current.executedCents === 0 && ['SUBMITTED', 'PARTIALLY_EXECUTED'].includes(current.status)) {
+        const index = next.operations.findIndex(operation => operation.id === current.id);
+        next.operations[index] = this.ledger.cancel(current, 'Invalid submitted operation without instrument or executions');
       }
       next.operations.push(replacement);
       existing.push(replacement);

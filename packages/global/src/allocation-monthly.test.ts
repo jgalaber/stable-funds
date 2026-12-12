@@ -222,6 +222,26 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
     expect(state.operations.filter(item => item.block === 'V3' && !['CANCELLED', 'SUPERSEDED'].includes(item.status))).toHaveLength(3);
   });
 
+  it('relinks legacy submitted operations without instruments or executions', () => {
+    const target = { WORLD: 3750, SP500: 0, NASDAQ: 3750, CASH: 2500 } as const;
+    const service = engine(initialGlobalState(), evaluation(target));
+    service.createMonthlyPlan('2026-01');
+    const invalid = service.exportBackup();
+    const legacy = {
+      ...invalid,
+      operations: invalid.operations.map(operation => operation.block === 'V3' ? { ...operation, status: 'SUBMITTED' as const } : operation),
+    };
+    const recovered = new GlobalPortfolioEngine(legacy, { now, evaluation: evaluation(target) });
+    recovered.saveInstrument({ id: 'cash-test', asset: 'CASH', name: 'Groupama Trésorerie', isin: 'FR0000989626', entity: 'MyInvestor', currency: 'EUR', kind: 'FUND', taxDeferred: true, costBps: 15 });
+    recovered.createMonthlyPlan('2026-01');
+    const state = recovered.exportBackup();
+    expect(operation(state, 'V3', 'WORLD')).toMatchObject({ instrumentId: 'world-myinvestor', targetCents: 22500, status: 'SUBMITTED' });
+    expect(operation(state, 'V3', 'NASDAQ')).toMatchObject({ instrumentId: 'nasdaq-myinvestor', targetCents: 22500, status: 'SUBMITTED' });
+    expect(operation(state, 'V3', 'CASH')).toMatchObject({ instrumentId: 'cash-test', targetCents: 15000, status: 'PENDING' });
+    expect(state.operations.filter(item => item.block === 'V3' && item.status === 'CANCELLED')).toHaveLength(1);
+    expect(state.operations.filter(item => item.block === 'V3' && !['CANCELLED', 'SUPERSEDED'].includes(item.status))).toHaveLength(3);
+  });
+
   it('preserves submitted V3 operations while stale and does not create replacement transfers', () => {
     const service = engine(initialGlobalState(), evaluation({ WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 }));
     service.createMonthlyPlan('2026-01');
