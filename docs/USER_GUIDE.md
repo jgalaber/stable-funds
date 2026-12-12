@@ -25,7 +25,7 @@ Cada plan reparte la aportación configurable entre cinco bloques: Núcleo V3 60
 
 **Pasos** muestra una tarjeta por acción con importe, instrucciones numeradas y botón de marcaje. Marca primero **Enviado** y, cuando se ejecute realmente, **Realizado**. Una ejecución parcial deja el resto pendiente; una tarjeta liquidada muestra un check. Preparar o marcar pasos nunca envía dinero ni órdenes al bróker.
 
-- Sin instrumento confirmado o mercado suficiente, el paso indica qué falta y no ofrece una ejecución ficticia.
+- Sin instrumento confirmado o mercado suficiente, el paso indica qué falta y no ofrece una ejecución ficticia. **Con datos V3 retrasados o ausentes no se genera ninguna suscripción V3 ni se convierte el presupuesto en monetario.** Al recuperar datos actuales, los pasos pendientes se regeneran con el objetivo real.
 - Una nueva sesión revisa solo los pasos pendientes; los enviados o ejecutados se conservan.
 - No se permite registrar una ejecución con fecha futura ni anterior a la mínima del paso.
 - Cancelar o marcar fallida requiere un motivo y conserva el historial. Corregir una ejecución liquidada añade un registro, no reescribe los anteriores.
@@ -34,7 +34,7 @@ Cada plan reparte la aportación configurable entre cinco bloques: Núcleo V3 60
 
 ## Señales
 
-**Señales** (`/senales`) muestra el objetivo calculado por el motor: pesos World, S&P 500, Nasdaq y monetario, núcleo seleccionado, volatilidad estimada, escalón de corrección, bloqueo estructural, cierre Nasdaq, MM200, caída desde máximo y motivos del motor. Distingue la fecha de la señal del último cierre disponible y advierte si el mercado está retrasado. Es la misma evaluación usada para el reparto del plan, no una señal adicional ni una orden ejecutada.
+**Señales** (`/senales`) muestra el objetivo calculado por el motor: pesos World, S&P 500, Nasdaq y monetario, núcleo seleccionado, volatilidad estimada, escalón de corrección, bloqueo estructural, cierre Nasdaq, MM200, caída desde máximo y motivos del motor. Distingue **último cierre disponible**, **último cambio de señal** y **fecha prevista de ejecución**. Con datos retrasados, la señal anterior es solo referencia y no habilita operaciones nuevas. Es la misma evaluación usada para el reparto del plan, no una señal adicional ni una orden ejecutada.
 
 Al abrir la aplicación se revisa el plan actual con esa evaluación. Solo se sustituyen pasos pendientes; los enviados, ejecutados parcialmente o liquidados se conservan.
 

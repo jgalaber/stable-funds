@@ -131,12 +131,6 @@ export class MonthlyPlanService {
           reason: instrument ? `V3_N15 monthly target ${currentTarget[asset]} bps` : `${asset} is not configured; pending without an executable order`,
         });
       }
-    } else if (targets.V3 > 0) {
-      operations.push({
-        block: 'V3', asset: 'CASH', instrumentId: registry.forAsset('CASH')?.id ?? null, type: 'SUBSCRIPTION', targetCents: targets.V3,
-        notBefore, signalSession,
-        reason: 'V3_N15 target is unavailable or stale; no executable order was generated',
-      });
     }
 
     const stock = registry.selectedStock();

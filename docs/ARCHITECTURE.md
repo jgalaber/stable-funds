@@ -51,7 +51,7 @@ El feed es opcional, de solo lectura y puede ser público; no contiene dinero pe
 - **Rendimiento diferido:** comparadores se calculan al entrar en Rendimiento, no en cada refresco de una tarjeta. No crear otro motor de gráficos.
 - **Libro global separado:** `packages/global` es dominio puro (asignación 60/18/10/10/2, planes mensuales, libro de ejecuciones, valoraciones, revisión anual, proyecciones), sin Angular ni red, persistido en IndexedDB con espacio y copia propios (`GLOBAL_PORTFOLIO_V1`, formato `stable-funds-global` v1) al margen de las carteras V3. El núcleo V3 recibe el objetivo vigente del motor V3; no se recalcula en el libro.
 - **Compromisos antes que recálculo:** una nueva sesión o señal sustituye sólo operaciones `PENDING`; `SUBMITTED`, `PARTIALLY_EXECUTED` y `SETTLED` se conservan. Una ejecución no admite fecha anterior a `notBefore` ni futura, y las correcciones añaden registros en lugar de reescribir el historial.
-- **Sin estimaciones:** sin valoración completa no hay patrimonio, pesos ni métricas; sin instrumento o datos actuales no hay orden ejecutable.
+- **Sin estimaciones:** sin valoración completa no hay patrimonio, pesos ni métricas; sin instrumento o datos actuales no hay orden ejecutable. `MonthlyPlanService.desired()` no genera ninguna operación V3 con evaluación ausente, retrasada o errónea: nunca sustituye el objetivo por CASH al 100 %. La recuperación usa el mismo `evaluation.target` que presenta Señales.
 
 ## Privacidad y límite de seguridad
 

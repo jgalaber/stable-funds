@@ -139,12 +139,12 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
     expect(service.exportBackup().operations.filter(item => item.asset === 'CASH' && item.status !== 'SUPERSEDED')).toHaveLength(1);
   });
 
-  it('binds configured cash even when the V3 target is unavailable', () => {
+  it('does not subscribe configured cash when the V3 target is unavailable', () => {
     const state = initialGlobalState();
     const withCash = { ...state, instruments: [...state.instruments, { id: 'cash-test', asset: 'CASH' as const, name: 'Synthetic money market', isin: 'LU0261952922', entity: 'Test broker', currency: 'EUR' as const, kind: 'FUND' as const, taxDeferred: true, costBps: null }] };
     const service = engine(withCash, evaluation(null));
     service.createMonthlyPlan('2026-01');
-    expect(operation(service.exportBackup(), 'V3', 'CASH')).toMatchObject({ instrumentId: 'cash-test', targetCents: 60000, status: 'PENDING' });
+    expect(service.exportBackup().operations.filter(item => item.block === 'V3')).toEqual([]);
   });
 
   it('keeps healthcare, gold, bitcoin, SP500 and CASH pending without executable instruments', () => {
@@ -175,6 +175,45 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
   it('keeps stale or unavailable V3 data non-executable instead of inventing an allocation', () => {
     const service = engine(initialGlobalState(), { ...evaluation(null), dataStatus: 'STALE' });
     service.createMonthlyPlan('2026-01');
-    expect(operation(service.exportBackup(), 'V3', 'CASH')).toMatchObject({ instrumentId: null, targetCents: 60000, reason: expect.stringContaining('unavailable or stale') });
+    const result = service.exportBackup();
+    expect(result.operations.filter(item => item.block === 'V3')).toEqual([]);
+    expect(result.operations.filter(item => item.asset === 'CASH')).toEqual([]);
+    expect(result.plans[0]!.blockTargets.V3).toBe(60000);
+  });
+
+  it('supersedes only stale pending V3 steps and regenerates exact target amounts once data recovers', () => {
+    const service = engine(initialGlobalState(), evaluation({ WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 }));
+    service.createMonthlyPlan('2026-01');
+    const initial = service.exportBackup();
+    expect(operation(initial, 'V3', 'WORLD').targetCents).toBe(51000);
+    expect(operation(initial, 'V3', 'NASDAQ').targetCents).toBe(9000);
+
+    const stale = new GlobalPortfolioEngine(initial, { now, evaluation: { ...evaluation({ WORLD: 0, SP500: 0, NASDAQ: 0, CASH: 10000 }), dataStatus: 'STALE' } });
+    stale.createMonthlyPlan('2026-01');
+    const blocked = stale.exportBackup();
+    expect(blocked.operations.filter(item => item.block === 'V3' && item.status !== 'SUPERSEDED')).toEqual([]);
+    expect(blocked.operations.filter(item => item.asset === 'CASH' && item.status !== 'SUPERSEDED')).toEqual([]);
+
+    const recovered = new GlobalPortfolioEngine(blocked, { now, evaluation: evaluation({ WORLD: 3750, SP500: 0, NASDAQ: 3750, CASH: 2500 }) });
+    recovered.createMonthlyPlan('2026-01');
+    const regenerated = recovered.exportBackup();
+    expect(operation(regenerated, 'V3', 'WORLD').targetCents).toBe(22500);
+    expect(operation(regenerated, 'V3', 'NASDAQ').targetCents).toBe(22500);
+    expect(operation(regenerated, 'V3', 'CASH').targetCents).toBe(15000);
+    expect(regenerated.operations.filter(item => item.block === 'V3' && item.status !== 'SUPERSEDED')).toHaveLength(3);
+    recovered.createMonthlyPlan('2026-01');
+    expect(recovered.exportBackup()).toEqual(regenerated);
+  });
+
+  it('preserves submitted V3 operations while stale and does not create replacement transfers', () => {
+    const service = engine(initialGlobalState(), evaluation({ WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 }));
+    service.createMonthlyPlan('2026-01');
+    const world = operation(service.exportBackup(), 'V3', 'WORLD');
+    service.submitOperation(world.id, { amountCents: 51000, effectiveAt: '2026-01-16' });
+    const submitted = service.exportBackup().operations.find(item => item.id === world.id)!;
+    const stale = new GlobalPortfolioEngine(service.exportBackup(), { now, evaluation: { ...evaluation(null), dataStatus: 'STALE' } });
+    stale.createMonthlyPlan('2026-01');
+    expect(stale.exportBackup().operations.find(item => item.id === world.id)).toEqual(submitted);
+    expect(stale.exportBackup().operations.filter(item => item.type === 'TRANSFER')).toEqual([]);
   });
 });

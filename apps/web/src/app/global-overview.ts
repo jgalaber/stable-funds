@@ -110,6 +110,12 @@ export class GlobalOverviewComponent {
     const reservedStockCents = dashboard.plan.reservedStockCents;
     return this.blockOrder.flatMap(block => {
       const operations = dashboard.operations.filter(operation => operation.block === block && operation.status !== 'SUPERSEDED');
+      if (block === 'V3' && !operations.length && dashboard.dataStatus !== 'CURRENT') return [{
+        id: 'v3-market-blocked', block, title: 'Núcleo V3 · esperando datos', amountCents: null, status: 'BLOCKED', operation: null, ready: false,
+        lead: 'No hay instrucciones V3 ejecutables. Los datos retrasados o ausentes no se convierten en una compra de monetario.',
+        how: ['Actualice los datos de mercado.', 'El plan pendiente se regenerará con el objetivo real del motor.', 'La última señal conocida se conserva solo como referencia.'],
+        notes: [], failure: null, detail: null, link: { label: 'Actualizar datos de mercado', path: '/global/datos' },
+      }];
       if (operations.length) return operations.map(operation => this.operationCard(dashboard, operation));
       if (block === 'STOCK' && reservedStockCents > 0) return [this.reserveCard(reservedStockCents)];
       return [];
