@@ -18,7 +18,7 @@ function evaluation(session: string, target: WeightsBps): V3Evaluation {
   return {
     asOf: session, target,
     signal: { id: `signal-${session}`, session, target, reasonCodes: ['TEST_SIGNAL'], configHash: 'global-test-config' },
-    executionNotBefore: '2026-12-14', nextContributionSession: '2027-01-04', dataStatus: 'CURRENT',
+    executionNotBefore: '2026-12-14', nextContributionSession: '2027-01-04', dataStatus: 'CURRENT', signalDetail: null,
   };
 }
 function abortGlobalWrites() {
@@ -59,6 +59,28 @@ describe('GlobalWorkspace persistence', () => {
     expect(state(reopened)).toEqual(after);
   });
 
+
+  it('corrects stale pending cash allocation on reopen without touching submitted steps', async () => {
+    const staleEvaluation = () => ({ ...evaluation('2026-12-10', { WORLD: 0, SP500: 0, NASDAQ: 0, CASH: 10000 }), executionNotBefore: '2026-12-11' });
+    const workspace = await GlobalWorkspace.open({ now: NOW, evaluation: staleEvaluation });
+    await workspace.mutate(service => {
+      service.saveInstrument({ id: 'cash-test', asset: 'CASH', name: 'Synthetic money market', isin: 'LU0261952922', entity: 'Test broker', currency: 'EUR', kind: 'FUND', taxDeferred: true, costBps: null });
+      service.createMonthlyPlan('2026-12');
+      const cash = service.exportBackup().operations.find(operation => operation.asset === 'CASH')!;
+      service.submitOperation(cash.id, { amountCents: 60000, effectiveAt: '2026-12-11' });
+    });
+    const submitted = workspace.service.exportBackup().operations.find(operation => operation.asset === 'CASH')!;
+    const current = () => evaluation('2026-12-10', { WORLD: 3750, SP500: 0, NASDAQ: 3750, CASH: 2500 });
+    const reopened = await GlobalWorkspace.open({ now: NOW, evaluation: current });
+    expect(reopened.service.exportBackup().operations.find(operation => operation.id === submitted.id)).toEqual(submitted);
+    const dashboard = reopened.service.getDashboard();
+    expect(dashboard.evaluation?.target).toEqual({ WORLD: 3750, SP500: 0, NASDAQ: 3750, CASH: 2500 });
+    await reopened.mutate(service => service.refreshPlan('global-2026-12'));
+    const corrected = reopened.service.exportBackup();
+    expect(corrected.operations.find(operation => operation.id === submitted.id)).toEqual(submitted);
+    expect(corrected.operations.filter(operation => operation.status !== 'SUPERSEDED' && operation.block === 'V3').map(operation => [operation.asset, operation.targetCents])).toEqual([['CASH', 60000]]);
+    expect(dashboard.plan?.pendingCents).toBe(82000);
+  });
 
   it('round-trips an opening baseline covering existing monthly executions', async () => {
     const options = { now: () => new Date('2026-12-15T12:00:00Z'), evaluation: () => evaluation('2026-12-10', { WORLD: 10000, SP500: 0, NASDAQ: 0, CASH: 0 }) };

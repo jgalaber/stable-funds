@@ -39,7 +39,7 @@ export class AppComponent {
   readonly market = inject(MarketStore);
   readonly reviewDialog = viewChild.required<ConfirmDialogComponent>('marketDialog');
   readonly navigation = [
-    { path: '/resumen', label: 'Pasos' }, { path: '/cartera', label: 'Mi cartera' },
+    { path: '/resumen', label: 'Pasos' }, { path: '/cartera', label: 'Mi cartera' }, { path: '/senales', label: 'Señales' },
     { path: '/analisis', label: 'Análisis' }, { path: '/instrumentos', label: 'Instrumentos' },
     { path: '/proyecciones', label: 'Proyección' }, { path: '/global/datos', label: 'Datos' },
   ];

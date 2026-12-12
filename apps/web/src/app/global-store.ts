@@ -26,6 +26,8 @@ export class GlobalStore {
     try {
       this.workspace = await GlobalWorkspace.open();
       this.refresh();
+      await this.refreshCurrentPlan();
+      this.refresh();
       this.startup.set('ready');
     } catch (error) {
       this.startupError.set(errorMessage(error)); this.startup.set('error');

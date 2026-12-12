@@ -3,7 +3,7 @@ import { GlobalPortfolioEngine, initialGlobalState, type HoldingInput } from './
 
 const now = () => new Date('2026-12-15T12:00:00Z');
 const opening: HoldingInput = { instrumentId: 'world-myinvestor', kind: 'OPENING', investedCents: 100000, valueCents: 120000, effectiveAt: '2026-12-10' };
-const evaluation = { asOf: '2026-12-10', target: { WORLD: 10000, SP500: 0, NASDAQ: 0, CASH: 0 }, signal: null, executionNotBefore: '2026-12-11', nextContributionSession: '2026-12-11', dataStatus: 'CURRENT' } as const;
+const evaluation = { asOf: '2026-12-10', target: { WORLD: 10000, SP500: 0, NASDAQ: 0, CASH: 0 }, signal: null, executionNotBefore: '2026-12-11', nextContributionSession: '2026-12-11', dataStatus: 'CURRENT', signalDetail: null } as const;
 function engine(): GlobalPortfolioEngine {
   const portfolio = new GlobalPortfolioEngine(initialGlobalState(), { now, evaluation });
   for (const block of ['STOCK', 'HEALTHCARE', 'GOLD', 'BITCOIN'] as const) portfolio.recordValuation({ block, amountCents: 0, effectiveAt: '2026-12-09' });

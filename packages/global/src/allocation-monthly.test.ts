@@ -10,9 +10,9 @@ const target: WeightsBps = { WORLD: 7500, SP500: 0, NASDAQ: 1500, CASH: 1000 };
 const evaluation = (weights: WeightsBps | null = target, session = '2026-01-14'): V3Evaluation => ({
   asOf: session, target: weights,
   signal: weights ? { id: `signal-${session}`, session, target: weights, reasonCodes: [], configHash: 'synthetic' } : null,
-  executionNotBefore: '2026-01-16', nextContributionSession: '2026-01-16', dataStatus: weights ? 'CURRENT' : 'UNAVAILABLE',
+  executionNotBefore: '2026-01-16', nextContributionSession: '2026-01-16', dataStatus: weights ? 'CURRENT' : 'UNAVAILABLE', signalDetail: null,
 });
-const engine = (state = initialGlobalState(), value: V3Evaluation | null = evaluation()) => new GlobalPortfolioEngine(state, { now, evaluation: value ?? { asOf: null, target: null, signal: null, executionNotBefore: null, nextContributionSession: '2026-01-16', dataStatus: 'UNAVAILABLE' } });
+const engine = (state = initialGlobalState(), value: V3Evaluation | null = evaluation()) => new GlobalPortfolioEngine(state, { now, evaluation: value ?? { asOf: null, target: null, signal: null, executionNotBefore: null, nextContributionSession: '2026-01-16', dataStatus: 'UNAVAILABLE', signalDetail: null } });
 const operation = (state: GlobalState, block: string, asset: string): GlobalOperation => {
   const found = state.operations.find(item => item.block === block && item.asset === asset && item.status !== 'SUPERSEDED');
   if (!found) throw new Error(`Missing ${block}/${asset}`);

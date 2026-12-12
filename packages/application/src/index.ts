@@ -84,6 +84,20 @@ export class PortfolioService {
       executionNotBefore: stored ? this.repository.nextSession(stored.session) : null,
       nextContributionSession: stored ? this.repository.nextContributionSession(stored.session) : null,
       dataStatus: !stored || status === 'UNAVAILABLE' || status === 'SYNTHETIC' ? 'UNAVAILABLE' : status,
+      signalDetail: stored && signal ? {
+        session: signal.session,
+        target: signal.target,
+        reasonCodes: signal.reasonCodes,
+        volatility: stored.estimatedVolatility,
+        correctionStage: stored.state.correctionStage,
+        structuralLock: stored.state.structuralLock,
+        selectedCore: stored.state.selectedCore,
+        ndxCloseUsd: stored.snapshot.ndxCloseUsd,
+        ndxSma200Usd: stored.snapshot.ndxSma200Usd,
+        ndxDrawdown: stored.state.athUsd > 0 ? Math.max(0, 1 - stored.snapshot.ndxCloseUsd / stored.state.athUsd) : 0,
+        strategyId: config.strategyId,
+        configHash: signal.configHash,
+      } : null,
     };
   }
   summary(id: string): SummaryDto {

@@ -95,6 +95,7 @@ export class GlobalPortfolioEngine {
       dataStatus: evaluation?.dataStatus ?? 'UNAVAILABLE',
       lastSignalSession: evaluation?.signal?.session ?? evaluation?.asOf ?? null,
       nextContributionSession: evaluation?.nextContributionSession ?? null,
+      evaluation: copy(evaluation),
       annualReview: this.rebalancing.annualReview(this.current, Number(this.now().toISOString().slice(0, 4))),
     };
   }

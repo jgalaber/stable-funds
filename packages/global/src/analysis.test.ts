@@ -86,7 +86,7 @@ describe('RebalancingService and PortfolioValuationService', () => {
 
   it('counts a monthly plan as contributed only from its own month', () => {
     const target = { WORLD: 3750, SP500: 0, NASDAQ: 3750, CASH: 2500 };
-    const evaluation = { asOf: '2026-12-15', target, signal: null, executionNotBefore: '2026-12-16', nextContributionSession: '2026-12-16', dataStatus: 'CURRENT' } as const;
+    const evaluation = { asOf: '2026-12-15', target, signal: null, executionNotBefore: '2026-12-16', nextContributionSession: '2026-12-16', dataStatus: 'CURRENT', signalDetail: null } as const;
     const before = new GlobalPortfolioEngine(initialGlobalState(), { now: () => new Date('2026-12-20T12:00:00Z'), evaluation });
     before.createMonthlyPlan('2027-01');
     expect(before.getDashboard().performance).toMatchObject({ contributedCents: 0, pendingCents: 0, reservedStockCents: 0 });

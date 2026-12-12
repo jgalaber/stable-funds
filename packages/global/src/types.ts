@@ -1,4 +1,5 @@
 import type { Metrics, NavPoint, StrategyConfig } from '@stable-funds/contracts';
+import type { V3Evaluation } from './v3.js';
 
 export const GLOBAL_PORTFOLIO_ID = 'GLOBAL_PORTFOLIO_V1' as const;
 export type GlobalBlock = 'V3' | 'STOCK' | 'HEALTHCARE' | 'GOLD' | 'BITCOIN';
@@ -89,6 +90,7 @@ export interface GlobalDashboard {
   pendingCount: number; completedCount: number; dataStatus: 'CURRENT' | 'STALE' | 'UNAVAILABLE';
   lastSignalSession: string | null; nextContributionSession: string | null;
   annualReview: RebalanceProposal;
+  evaluation: V3Evaluation | null;
 }
 
 export interface GlobalState {

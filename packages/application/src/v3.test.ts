@@ -18,7 +18,7 @@ describe('PortfolioService.evaluateV3', () => {
   it('returns explicit unavailable data without fabricating a target or dates', () => {
     const service = new PortfolioService(new LocalRepository(), { now: () => new Date('2026-12-11T12:00:00Z') });
     expect(service.evaluateV3(DEFAULT_GLOBAL_CONFIG.v3)).toEqual({
-      asOf: null, target: null, signal: null, executionNotBefore: null, nextContributionSession: null, dataStatus: 'UNAVAILABLE',
+      asOf: null, target: null, signal: null, executionNotBefore: null, nextContributionSession: null, dataStatus: 'UNAVAILABLE', signalDetail: null,
     });
   });
 
@@ -31,6 +31,7 @@ describe('PortfolioService.evaluateV3', () => {
     expect(evaluation.target).not.toBeNull();
     expect(Object.values(evaluation.target!).reduce((sum, weight) => sum + weight, 0)).toBe(10000);
     expect(evaluation.signal).toMatchObject({ target: evaluation.target, configHash: configHash(DEFAULT_GLOBAL_CONFIG.v3) });
+    expect(evaluation.signalDetail).toMatchObject({ session: evaluation.signal!.session, target: evaluation.target!, configHash: configHash(DEFAULT_GLOBAL_CONFIG.v3), strategyId: 'V3_N15_DCA100', selectedCore: 'WORLD' });
     expect(evaluation.signal!.session <= session).toBe(true);
     expect(evaluation.signal!.id).toContain('GLOBAL_PORTFOLIO_V1');
     expect(evaluation.executionNotBefore).toBe(repository.nextSession(session));

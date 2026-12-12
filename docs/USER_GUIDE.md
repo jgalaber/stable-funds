@@ -32,6 +32,12 @@ Cada plan reparte la aportación configurable entre cinco bloques: Núcleo V3 60
 - Stock picking sin acción seleccionada queda como reserva, sin inventar compras.
 - Un plan cuenta como aportado desde el primer día de su mes; antes solo suma lo ejecutado realmente. Los registros independientes de Mi cartera se contabilizan aparte.
 
+## Señales
+
+**Señales** (`/senales`) muestra el objetivo calculado por el motor: pesos World, S&P 500, Nasdaq y monetario, núcleo seleccionado, volatilidad estimada, escalón de corrección, bloqueo estructural, cierre Nasdaq, MM200, caída desde máximo y motivos del motor. Distingue la fecha de la señal del último cierre disponible y advierte si el mercado está retrasado. Es la misma evaluación usada para el reparto del plan, no una señal adicional ni una orden ejecutada.
+
+Al abrir la aplicación se revisa el plan actual con esa evaluación. Solo se sustituyen pasos pendientes; los enviados, ejecutados parcialmente o liquidados se conservan.
+
 ## Análisis y proyección
 
 **Análisis** reúne patrimonio, pesos, revisión anual y rendimiento. Sin valoraciones completas, las métricas que dependen de ellas muestran «No disponible», nunca cero. La revisión anual crea propuestas pendientes y advertencias fiscales, no vende automáticamente.

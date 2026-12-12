@@ -5,7 +5,7 @@ const now = () => new Date('2026-01-20T12:00:00Z');
 const evaluation: V3Evaluation = {
   asOf: '2026-01-14', target: { WORLD: 10000, SP500: 0, NASDAQ: 0, CASH: 0 },
   signal: { id: 'synthetic', session: '2026-01-14', target: { WORLD: 10000, SP500: 0, NASDAQ: 0, CASH: 0 }, reasonCodes: [], configHash: 'synthetic' },
-  executionNotBefore: '2026-01-16', nextContributionSession: '2026-01-16', dataStatus: 'CURRENT',
+  executionNotBefore: '2026-01-16', nextContributionSession: '2026-01-16', dataStatus: 'CURRENT', signalDetail: null,
 };
 function service(): GlobalPortfolioEngine {
   return new GlobalPortfolioEngine(initialGlobalState(), { now, evaluation });
