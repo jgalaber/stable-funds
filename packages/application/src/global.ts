@@ -43,6 +43,7 @@ export class GlobalPortfolioService {
   getDashboard(): GlobalDashboard { return this.engine().getDashboard(); }
   createMonthlyPlan(month?: string): MonthlyPlan { return this.change(engine => engine.createMonthlyPlan(month)); }
   refreshPlan(planId: string): MonthlyPlan { return this.change(engine => engine.refreshPlan(planId)); }
+  linkPlanInstruments(planId: string): number { return this.change(engine => engine.linkPlanInstruments(planId)); }
   submitOperation(id: string, input: ExecutionInput): GlobalOperation { return this.change(engine => engine.submitOperation(id, input)); }
   confirmOperation(id: string, input: ExecutionInput): GlobalOperation { return this.change(engine => engine.confirmOperation(id, input)); }
   cancelOperation(id: string, reason: string): GlobalOperation { return this.change(engine => engine.cancelOperation(id, reason)); }

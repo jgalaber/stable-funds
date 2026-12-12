@@ -19,6 +19,8 @@ Cada tarjeta muestra **importe invertido (coste)**, **valor actual** y **fecha d
 
 Configura instrumentos adicionales desde **Instrumentos**: nombre, entidad, ISIN, tipo y costes. No se inventan instrumentos ni se generan órdenes ejecutables para productos sin configurar.
 
+Si un paso quedó sin instrumento, la página muestra un asistente: revisa los instrumentos, pulsa **Vincular instrumentos a los pasos** y comprueba Pasos. La vinculación directa solo cambia el instrumento de operaciones sin ejecuciones; conserva activo, importe, estado e historial. Si falta algún instrumento, muestra cuál y no guarda una reparación parcial.
+
 ## Pasos: plan mensual
 
 Cada plan reparte la aportación configurable entre cinco bloques: Núcleo V3 60 %, Stock picking 18 %, Salud 10 %, Oro 10 % y Bitcoin 2 %. Los planes ya preparados conservan su importe. El núcleo consume el objetivo del motor V3 existente; sus defensas no liquidan los otros bloques.

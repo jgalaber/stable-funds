@@ -115,6 +115,24 @@ export class GlobalPortfolioEngine {
     return copy(this.current.plans.find(item => item.id === planId)!);
   }
 
+  linkPlanInstruments(planId: string): number {
+    if (!this.current.plans.some(plan => plan.id === planId)) throw new Error('Monthly plan not found');
+    const registry = new InstrumentRegistry(this.current.instruments);
+    const candidates = this.current.operations.filter(operation => operation.planId === planId && operation.instrumentId === null && operation.executions.length === 0 && ['PENDING', 'SUBMITTED', 'PARTIALLY_EXECUTED'].includes(operation.status));
+    const missing = [...new Set(candidates.filter(operation => !registry.forAsset(operation.asset)).map(operation => operation.asset))];
+    if (missing.length) throw new Error(`Configure primero los instrumentos para: ${missing.join(', ')}`);
+    if (!candidates.length) return 0;
+    const linked = new Set(candidates.map(operation => operation.id));
+    const timestamp = this.now().toISOString();
+    this.current = {
+      ...this.current,
+      operations: this.current.operations.map(operation => linked.has(operation.id)
+        ? { ...operation, instrumentId: registry.forAsset(operation.asset)!.id, updatedAt: timestamp }
+        : operation),
+    };
+    return linked.size;
+  }
+
   submitOperation(id: string, input: ExecutionInput): GlobalOperation {
     return this.transition(id, operation => this.ledger.submit(operation, input));
   }

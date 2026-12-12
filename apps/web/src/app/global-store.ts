@@ -15,6 +15,7 @@ export class GlobalStore {
   readonly projection = signal<readonly ProjectionPoint[]>([]);
   readonly projectionScenario = signal<ProjectionScenario>({ pessimistic: null, median: null, optimistic: null });
   readonly config = computed(() => this.dashboard().data?.config ?? null);
+  readonly unlinkedCount = computed(() => this.dashboard().data?.operations.filter(operation => operation.instrumentId === null && operation.executions.length === 0 && ['PENDING', 'SUBMITTED', 'PARTIALLY_EXECUTED'].includes(operation.status)).length ?? 0);
   readonly busy = signal(false);
   private planRefreshQueued = false;
   readonly notice = signal('');
@@ -108,6 +109,12 @@ export class GlobalStore {
       const plan = workspace.service.exportBackup().plans.at(-1);
       if (plan) await workspace.mutate(service => service.refreshPlan(plan.id));
     }, 'Datos globales recargados y pasos pendientes actualizados.');
+  }
+
+  linkCurrentPlanInstruments(): Promise<boolean> {
+    const plan = this.dashboard().data?.plan;
+    if (!plan) return Promise.resolve(false);
+    return this.run(service => service.linkPlanInstruments(plan.id), 'Instrumentos vinculados directamente a los pasos sin ejecuciones. Importes y estados conservados.');
   }
 
   async refreshCurrentPlan(): Promise<void> {

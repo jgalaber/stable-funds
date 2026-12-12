@@ -233,12 +233,13 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
     };
     const recovered = new GlobalPortfolioEngine(legacy, { now, evaluation: evaluation(target) });
     recovered.saveInstrument({ id: 'cash-test', asset: 'CASH', name: 'Groupama Trésorerie', isin: 'FR0000989626', entity: 'MyInvestor', currency: 'EUR', kind: 'FUND', taxDeferred: true, costBps: 15 });
-    recovered.createMonthlyPlan('2026-01');
+    recovered.saveInstrument({ id: 'health-test', asset: 'HEALTHCARE', name: 'JPM Global Healthcare A', isin: 'LU0880062913', entity: 'MyInvestor', currency: 'EUR', kind: 'FUND', taxDeferred: true, costBps: 170 });
+    expect(recovered.linkPlanInstruments('global-2026-01')).toBe(2);
     const state = recovered.exportBackup();
     expect(operation(state, 'V3', 'WORLD')).toMatchObject({ instrumentId: 'world-myinvestor', targetCents: 22500, status: 'SUBMITTED' });
     expect(operation(state, 'V3', 'NASDAQ')).toMatchObject({ instrumentId: 'nasdaq-myinvestor', targetCents: 22500, status: 'SUBMITTED' });
-    expect(operation(state, 'V3', 'CASH')).toMatchObject({ instrumentId: 'cash-test', targetCents: 15000, status: 'PENDING' });
-    expect(state.operations.filter(item => item.block === 'V3' && item.status === 'CANCELLED')).toHaveLength(1);
+    expect(operation(state, 'V3', 'CASH')).toMatchObject({ instrumentId: 'cash-test', targetCents: 15000, status: 'SUBMITTED' });
+    expect(state.operations.filter(item => item.block === 'V3' && item.status === 'CANCELLED')).toHaveLength(0);
     expect(state.operations.filter(item => item.block === 'V3' && !['CANCELLED', 'SUPERSEDED'].includes(item.status))).toHaveLength(3);
   });
 

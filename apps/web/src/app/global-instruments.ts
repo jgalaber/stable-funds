@@ -19,7 +19,12 @@ type AssetChoice = 'STOCK' | Exclude<GlobalAsset, `STOCK:${string}`>;
     </section>
     <section class="panel" aria-labelledby="instruments-title"><div class="section-heading"><div><p class="eyebrow">REGISTRO LOCAL</p><h2 id="instruments-title">Instrumentos disponibles para el plan</h2></div><button type="button" class="primary" (click)="open()" [disabled]="store.busy()">Añadir instrumento</button></div>
       @if (missing().length) { <p class="notice warning">Sin configurar: {{ missing().join(', ') }}. Esos usos permanecen pendientes y sin confirmación hasta que exista un instrumento válido.</p> }
-      @if (store.dashboard().data?.plan; as plan) { <div class="notice info"><strong>Actualice el plan después de configurar instrumentos.</strong><p>Las operaciones bloqueadas sin instrumento o ISIN no se habilitan retroactivamente. Al actualizar {{ plan.month }}, el plan se recrea de forma idempotente; las operaciones enviadas no se alteran.</p><button type="button" class="secondary" (click)="store.createMonthlyPlan(plan.month)" [disabled]="store.busy()">Actualizar plan {{ plan.month }} con esta configuración</button></div> }
+      @if (store.dashboard().data?.plan; as plan) {
+        @if (store.unlinkedCount()) {
+          <div class="notice warning" role="alert"><strong>Hay {{ store.unlinkedCount() }} pasos sin instrumento.</strong><ol><li>Revise abajo que cada uso tenga su instrumento e ISIN.</li><li>Pulse «Vincular instrumentos a los pasos».</li><li>Vuelva a Pasos y compruebe que ya no aparece «Sin configurar».</li></ol><button type="button" class="primary" (click)="linkInstruments()" [disabled]="store.busy()">Vincular instrumentos a los pasos</button>@if (linkError()) { <p class="notice danger">{{ linkError() }}</p> }</div>
+        } @else { <p class="notice success">Todos los pasos del plan actual tienen instrumento vinculado o ya tienen ejecuciones.</p> }
+        <div class="notice info"><strong>Actualice el plan después de configurar instrumentos.</strong><p>Las operaciones bloqueadas sin instrumento o ISIN no se habilitan retroactivamente. Al actualizar {{ plan.month }}, el plan se recrea de forma idempotente; las operaciones enviadas no se alteran.</p><button type="button" class="secondary" (click)="store.createMonthlyPlan(plan.month)" [disabled]="store.busy()">Actualizar plan {{ plan.month }} con esta configuración</button></div>
+      }
       <p class="hint">Compruebe nombre, ISIN, entidad, divisa y tipo contra su documentación. Un ISIN pegado o inventado no es una confirmación. Los costes desconocidos se dejan vacíos.</p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Instrumentos globales configurados"><table><thead><tr><th scope="col">Uso</th><th scope="col">Instrumento / ISIN</th><th scope="col">Entidad</th><th scope="col">Tipo / divisa</th><th scope="col" class="numeric">Coste</th><th scope="col">Traspaso con diferimiento</th><th scope="col">Acción</th></tr></thead><tbody>@for (instrument of store.instruments(); track instrument.id) { <tr><th scope="row">{{ assetName(instrument.asset) }}</th><td><strong>{{ instrument.name }}</strong><span class="operation-total break-anywhere">{{ instrument.isin }}</span></td><td>{{ instrument.entity }}</td><td>{{ kindNames[instrument.kind] }} · {{ instrument.currency }}</td><td class="numeric">{{ instrument.costBps | quantity }}<span class="operation-total">puntos básicos</span></td><td>{{ instrument.taxDeferred ? 'Sí' : 'No' }}</td><td><button type="button" class="secondary" (click)="open(instrument)" [disabled]="store.busy()">Configurar</button></td></tr> } @empty { <tr><td colspan="7">No hay instrumentos configurados.</td></tr> }</tbody></table></div>
     </section>
@@ -53,6 +58,11 @@ export class GlobalInstrumentsComponent {
   asset: AssetChoice = 'STOCK'; kind: InstrumentKind = 'STOCK';
   name = ''; isin = ''; entity = ''; currency: 'EUR' | 'USD' = 'EUR'; cost = ''; taxDeferred = false;
   readonly error = signal<Problem | null>(null);
+  readonly linkError = signal('');
+  async linkInstruments(): Promise<void> {
+    this.linkError.set('');
+    if (!await this.store.linkCurrentPlanInstruments()) this.linkError.set(this.store.mutationError() || 'No se han podido vincular los instrumentos. Revise los datos y vuelva a intentarlo.');
+  }
   constructor() { effect(() => { const config = this.store.config(); if (config) this.monthly = euroInput(config.monthlyTotalCents); }); }
   assetName(asset: GlobalAsset): string {
     if (asset.startsWith('STOCK:')) return 'Acción individual';
