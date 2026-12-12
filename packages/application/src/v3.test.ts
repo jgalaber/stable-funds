@@ -34,7 +34,7 @@ describe('PortfolioService.evaluateV3', () => {
     expect(evaluation.signalDetail).toMatchObject({ session: evaluation.signal!.session, target: evaluation.target!, configHash: configHash(DEFAULT_GLOBAL_CONFIG.v3), strategyId: 'V3_N15_DCA100', selectedCore: 'WORLD' });
     expect(evaluation.signal!.session <= session).toBe(true);
     expect(evaluation.signal!.id).toContain('GLOBAL_PORTFOLIO_V1');
-    expect(evaluation.executionNotBefore).toBe(repository.nextSession(session));
+    expect(evaluation.executionNotBefore).toBe(repository.nextSession(evaluation.signal!.session));
     expect(evaluation.nextContributionSession).toBe(repository.nextContributionSession(session));
   });
 

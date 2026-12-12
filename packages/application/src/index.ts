@@ -81,7 +81,7 @@ export class PortfolioService {
       asOf: stored?.session ?? null,
       target: stored?.state.lastTarget ?? null,
       signal,
-      executionNotBefore: stored ? this.repository.nextSession(stored.session) : null,
+      executionNotBefore: stored ? this.repository.nextSession(signal?.session ?? stored.session) : null,
       nextContributionSession: stored ? this.repository.nextContributionSession(stored.session) : null,
       dataStatus: !stored || status === 'UNAVAILABLE' || status === 'SYNTHETIC' ? 'UNAVAILABLE' : status,
       signalDetail: stored && signal ? {

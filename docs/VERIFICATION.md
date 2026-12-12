@@ -23,6 +23,7 @@ La sección «Ejecución observada» registra únicamente lo ejercitado en esta 
 | Asistente de vinculación | `linkPlanInstruments` enlaza directamente por activo sin cambiar importes/estados ni cancelar historial; UI muestra instrumento ausente, confirma vínculos completos y Pasos muestra JPM Healthcare configurado |
 | Actualización de mercado | Hashes de movimientos anteriores a DCA100 aceptados en restauración; modal «Actualizando mercado…» abierto durante descarga real, cerrado al guardar cierre 11/12 y también al recibir 404 con error visible |
 | Stock picking externo | Marca mensual persistente sin crear operaciones ni alterar reserva; check visible tras recargar y deshacer correctos en navegador |
+| Fecha ejecutable V3 | Señal 30/11 con mercado hasta 11/12: `notBefore` corregido a siguiente sesión de la señal (01/12); botones World, Nasdaq y monetario habilitados. Salud/oro/bitcoin conservan 04/01/2027 |
 | Señales y reparto | Feed público importado en navegador: señal 30/11/2026 con World 37,5 %, Nasdaq 37,5 %, CASH 25 %, volatilidad 24,94 %, escalón 15 % y sin bloqueo. Plan V3 de 600 EUR: 225 EUR World + 225 EUR Nasdaq + 150 EUR monetario |
 | Aviso de balanceo V3 | Navegador con cartera completa y objetivo 37,5/37,5/25: alerta visible, 275 EUR World→Nasdaq y 50 EUR World→monetario; sin mutación al calcular, persistencia tras recarga y bloqueo si faltan valoraciones o hay traspasos pendientes |
 | Docker Compose aislado | Solo nginx/web, healthy; imagen final sin Node, sin datos privados |
