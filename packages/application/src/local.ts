@@ -151,6 +151,7 @@ export function restoreLocalBackup(value: unknown, options: { now?: () => Date }
       const revision = object(value, ['configHash', 'config', 'effectiveSession', 'createdAt']); instant(revision.createdAt);
       const config = configuration(revision.config, revision.configHash);
       const isCurrent = index === item.revisions.length - 1;
+      accepted.add(revision.configHash as string);
       if (config.strategyId === NASDAQ15_STRATEGY_ID && isCurrent) {
         const nextConfig = { ...NASDAQ15_DCA100_CONFIG, initialCapitalCents: config.initialCapitalCents, monthlyContributionCents: config.monthlyContributionCents };
         revision.config = nextConfig; revision.configHash = configHash(nextConfig);

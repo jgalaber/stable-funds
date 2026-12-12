@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { ConfirmDialogComponent } from './confirm-dialog';
 import { downloadBlob } from './download';
 import { GlobalStore } from './global-store';
@@ -18,8 +18,10 @@ import { DayPipe } from './format';
     <section class="panel"><h2>Restaurar mi cartera</h2><p>Se valida la copia antes de reemplazar su cartera. Descargue antes la copia actual; una copia inválida no cambia los datos guardados.</p><div class="field data-file"><label for="global-backup">Archivo de copia de cartera (.json)</label><input id="global-backup" type="file" accept=".json,application/json" (change)="choose($event)" [disabled]="disabled()"></div><button class="secondary" (click)="prepare()" [disabled]="disabled() || !file()">Revisar y restaurar…</button></section>
     <section class="panel"><h2>Privacidad</h2><p>El almacenamiento pertenece a <strong class="break-anywhere">{{ origin }}</strong>. No hay cuentas ni sincronización remota. Borrar los datos del navegador sin una copia elimina su cartera. Los archivos exportados no están cifrados: protéjalos.</p></section>
     @if (error()) { <p class="notice danger" role="alert">{{ error() }}</p> }
+    <dialog #updating class="dialog loading-dialog" aria-labelledby="market-updating-title" aria-describedby="market-updating-description" (cancel)="cancelUpdate($event)"><h2 id="market-updating-title">Actualizando mercado…</h2><p id="market-updating-description">Descargando, validando y guardando los datos. Espere a que termine; no se enviará ninguna orden.</p><progress aria-label="Actualización de mercado en curso"></progress></dialog>
     <app-confirm-dialog #dialog title="¿Reemplazar mi cartera?" body="La copia sustituirá los instrumentos, saldos, aportaciones y pasos de esta cartera. No cambia el mercado. No podrá deshacerlo sin una copia anterior." confirmLabel="Restaurar cartera" [danger]="true" [busy]="store.busy()" [error]="restoreError()" (confirmed)="restore()" />
   `,
+  styles: [`.loading-dialog { text-align: center; max-width: 30rem; } .loading-dialog progress { width: 100%; min-height: 1rem; }`],
 })
 export class GlobalDataComponent {
   readonly store = inject(GlobalStore);
@@ -32,6 +34,16 @@ export class GlobalDataComponent {
   readonly restoreError = signal<Problem | null>(null);
   readonly disabled = computed(() => this.store.busy() || this.market.busy() || this.reading());
   private readonly dialog = viewChild.required<ConfirmDialogComponent>('dialog');
+  private readonly updating = viewChild.required<ElementRef<HTMLDialogElement>>('updating');
+  constructor() {
+    effect(() => {
+      const busy = this.market.busy();
+      const dialog = this.updating().nativeElement;
+      if (busy && !dialog.open) dialog.showModal();
+      else if (!busy && dialog.open) dialog.close();
+    });
+  }
+  cancelUpdate(event: Event): void { if (this.market.busy()) event.preventDefault(); }
   private backupText = '';
   choose(event: Event): void { this.file.set((event.target as HTMLInputElement).files?.item(0) ?? null); this.error.set(''); }
   download(): void {

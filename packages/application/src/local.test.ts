@@ -56,6 +56,7 @@ describe('complete local JSON trust boundary', () => {
     const old = JSON.parse(JSON.stringify(repository.exportBackup())) as LocalBackup;
     old.portfolios[0]!.config = config; old.portfolios[0]!.configHash = legacyHash;
     old.configurations[0]!.revisions[0]!.config = config; old.configurations[0]!.revisions[0]!.configHash = legacyHash;
+    old.ledger.forEach(event => { event.configHash = legacyHash; });
     const restored = restoreLocalBackup(old);
     expect(restored.getPortfolio('n15')?.config.strategyId).toBe('V3_N15_DCA100');
     expect(restored.ledger('n15')).toEqual(old.ledger);
