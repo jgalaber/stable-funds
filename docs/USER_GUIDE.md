@@ -52,7 +52,7 @@ Las proyecciones usan tasas anuales introducidas por ti; no son predicciones ni 
 
 **Descargar copia de mi cartera** genera un JSON con instrumentos, saldos iniciales, aportaciones independientes, valoraciones, planes y ejecuciones. **No incluye los datos de mercado**, que se descargan o importan por separado. Guarda varias versiones fuera del navegador; contienen información financiera y no están cifradas.
 
-Para recuperar, selecciona el archivo en **Restaurar mi cartera**, revisa el aviso y confirma. Se valida antes de sustituir la cartera; un error deja intactos los datos actuales. La restauración reemplaza, no fusiona dispositivos, y no modifica el mercado. Las copias anteriores del libro global sin saldos por instrumento siguen siendo válidas.
+Para recuperar, selecciona el archivo en **Restaurar mi cartera**, revisa el aviso y confirma. Se valida antes de sustituir la cartera; un error deja intactos los datos actuales. La restauración reemplaza, no fusiona dispositivos, y no modifica el mercado. Después se actualizan los pasos pendientes con los instrumentos importados; los enviados o ejecutados se conservan. Las copias anteriores del libro global sin saldos por instrumento siguen siendo válidas.
 
 ## Privacidad y almacenamiento
 

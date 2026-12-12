@@ -96,10 +96,18 @@ export class GlobalStore {
 
   exportJson(): string { return this.requireWorkspace().exportJson(); }
   importJson(text: string): Promise<boolean> {
-    return this.runWorkspace(workspace => workspace.importJson(text), 'Copia global restaurada y validada en este navegador.');
+    return this.runWorkspace(async workspace => {
+      await workspace.importJson(text);
+      const plan = workspace.service.exportBackup().plans.at(-1);
+      if (plan) await workspace.mutate(service => service.refreshPlan(plan.id));
+    }, 'Copia global restaurada y pasos pendientes actualizados con los instrumentos configurados.');
   }
   reload(): Promise<boolean> {
-    return this.runWorkspace(workspace => workspace.reload(), 'Datos globales recargados desde IndexedDB.');
+    return this.runWorkspace(async workspace => {
+      await workspace.reload();
+      const plan = workspace.service.exportBackup().plans.at(-1);
+      if (plan) await workspace.mutate(service => service.refreshPlan(plan.id));
+    }, 'Datos globales recargados y pasos pendientes actualizados.');
   }
 
   async refreshCurrentPlan(): Promise<void> {
