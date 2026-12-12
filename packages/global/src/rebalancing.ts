@@ -1,7 +1,10 @@
+import { ASSETS } from '@stable-funds/contracts';
+import { buildTransferPlan } from '@stable-funds/domain';
 import { apportion } from './allocation.js';
 import { InstrumentRegistry } from './instruments.js';
-import { blockHoldingValues } from './holdings.js';
-import type { BlockValuation, GlobalAsset, GlobalBlock, GlobalOperation, GlobalState, OperationType, RebalanceOperationPreview, RebalanceProposal } from './types.js';
+import { instrumentHoldings, blockHoldingValues } from './holdings.js';
+import type { BlockValuation, GlobalAsset, GlobalBlock, GlobalOperation, GlobalState, OperationType, RebalanceOperationPreview, RebalanceProposal, V3RebalanceReview } from './types.js';
+import type { V3Evaluation } from './v3.js';
 import { GLOBAL_BLOCKS } from './utils.js';
 
 function blockAsset(block: GlobalBlock, registry: InstrumentRegistry): { asset: GlobalAsset | null; instrumentId: string | null; kind: string | null; taxDeferred: boolean } {
@@ -16,6 +19,40 @@ function blockAsset(block: GlobalBlock, registry: InstrumentRegistry): { asset: 
 
 export class RebalancingService {
   constructor(private readonly now: () => Date = () => new Date()) {}
+
+  reviewV3(state: GlobalState, evaluation: V3Evaluation | null): V3RebalanceReview {
+    const empty = (reason: string): V3RebalanceReview => ({ available: false, needed: false, reason, equityCents: null, valuationAsOf: null, target: evaluation?.target ?? null, current: null, desired: null, deviations: null, transfers: [] });
+    if (evaluation?.dataStatus !== 'CURRENT' || !evaluation.target) return empty('Actualice el mercado para comprobar el balanceo.');
+    if (state.operations.some(operation => operation.type === 'TRANSFER' && ['PENDING', 'SUBMITTED', 'PARTIALLY_EXECUTED'].includes(operation.status))) return empty('Hay traspasos pendientes. Confirme su resultado antes de calcular otro rebalanceo.');
+    const holdings = instrumentHoldings(state);
+    const current = { WORLD: 0, SP500: 0, NASDAQ: 0, CASH: 0 };
+    const dates: string[] = [];
+    const missing: string[] = [];
+    for (const asset of ASSETS) {
+      const ids = state.instruments.filter(instrument => instrument.asset === asset).map(instrument => instrument.id);
+      const positions = holdings.filter(holding => ids.includes(holding.instrumentId));
+      if (positions.length !== ids.length || positions.some(holding => holding.valueCents === null || holding.effectiveAt === null)) {
+        missing.push(asset);
+        continue;
+      }
+      current[asset] = positions.reduce((sum, holding) => sum + holding.valueCents!, 0);
+      dates.push(...positions.map(holding => holding.effectiveAt!));
+    }
+    if (missing.length) return empty(`Faltan valoraciones por activo: ${missing.join(', ')}. Un importe desconocido no equivale a cero.`);
+    const equityCents = ASSETS.reduce((sum, asset) => sum + current[asset], 0);
+    const valuationAsOf = dates.sort()[0]!;
+    if (equityCents === 0) return { available: true, needed: false, reason: 'La cartera V3 está valorada en cero; no hay traspasos que proponer.', equityCents, valuationAsOf, target: evaluation.target, current, desired: current, deviations: { WORLD: 0, SP500: 0, NASDAQ: 0, CASH: 0 }, transfers: [] };
+    const plan = buildTransferPlan(current, evaluation.target, valuationAsOf);
+    const deviations = Object.fromEntries(ASSETS.map(asset => [asset, current[asset] - plan.target[asset]])) as V3RebalanceReview['deviations'];
+    const thresholdCents = Math.max(10000, Math.floor(equityCents * 0.02));
+    const needed = ASSETS.some(asset => Math.abs(deviations![asset]) >= thresholdCents);
+    return {
+      available: true, needed,
+      reason: needed ? `Desviación superior a 2 puntos porcentuales o 100 EUR (el mayor). Umbral actual: ${thresholdCents} céntimos.` : 'La desviación no supera el umbral de revisión.',
+      equityCents, valuationAsOf, target: evaluation.target, current, desired: plan.target,
+      deviations, transfers: needed ? plan.transfers : [],
+    };
+  }
 
   valuations(state: GlobalState): BlockValuation[] {
     const latest = blockHoldingValues(state);

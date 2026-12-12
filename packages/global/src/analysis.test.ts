@@ -36,6 +36,41 @@ describe('InstrumentRegistry', () => {
 });
 
 describe('RebalancingService and PortfolioValuationService', () => {
+  it('alerts only with complete V3 valuations and proposes exact transfers without changing state', () => {
+    const engine = new GlobalPortfolioEngine(initialGlobalState(), {
+      now,
+      evaluation: { asOf: '2026-12-15', target: { WORLD: 3750, SP500: 0, NASDAQ: 3750, CASH: 2500 }, signal: null, executionNotBefore: '2026-12-16', nextContributionSession: '2026-12-16', dataStatus: 'CURRENT', signalDetail: null },
+    });
+    engine.saveInstrument({ id: 'sp500-test', asset: 'SP500', name: 'S&P 500 fixture', isin: 'IE00B5BMR087', entity: 'Test', currency: 'EUR', kind: 'FUND', taxDeferred: true, costBps: null });
+    engine.saveInstrument({ id: 'cash-test', asset: 'CASH', name: 'Cash fixture', isin: 'LU0261952922', entity: 'Test', currency: 'EUR', kind: 'FUND', taxDeferred: true, costBps: null });
+    for (const [instrumentId, valueCents] of [['world-myinvestor', 70000], ['nasdaq-myinvestor', 10000], ['sp500-test', 0], ['cash-test', 20000]] as const) {
+      engine.recordHolding({ instrumentId, kind: 'OPENING', investedCents: valueCents, valueCents, effectiveAt: '2026-12-14' });
+    }
+    const before = engine.exportBackup();
+    const review = engine.getDashboard().v3Rebalance;
+    expect(review).toMatchObject({ available: true, needed: true, equityCents: 100000, valuationAsOf: '2026-12-14' });
+    expect(review.transfers).toEqual([{ from: 'WORLD', to: 'NASDAQ', amountCents: 27500 }, { from: 'WORLD', to: 'CASH', amountCents: 5000 }]);
+    expect(review.deviations).toEqual({ WORLD: 32500, SP500: 0, NASDAQ: -27500, CASH: -5000 });
+    expect(engine.exportBackup()).toEqual(before);
+    for (const [instrumentId, valueCents] of [['world-myinvestor', 37500], ['nasdaq-myinvestor', 37500], ['sp500-test', 0], ['cash-test', 25000]] as const) {
+      engine.recordHolding({ instrumentId, kind: 'VALUATION', investedCents: 0, valueCents, effectiveAt: '2026-12-15' });
+    }
+    expect(engine.getDashboard().v3Rebalance).toMatchObject({ available: true, needed: false, transfers: [] });
+  });
+
+  it('blocks V3 review with unknown balances, stale data or pending transfers instead of assuming zero', () => {
+    const service = new RebalancingService(now);
+    const current = { asOf: '2026-12-15', target: { WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 }, signal: null, executionNotBefore: '2026-12-16', nextContributionSession: '2026-12-16', dataStatus: 'CURRENT', signalDetail: null } as const;
+    expect(service.reviewV3(initialGlobalState(), current)).toMatchObject({ available: false, needed: false, transfers: [] });
+    expect(service.reviewV3(initialGlobalState(), { ...current, dataStatus: 'STALE' })).toMatchObject({ available: false, needed: false });
+    const engine = new GlobalPortfolioEngine(initialGlobalState(), { evaluation: current });
+    engine.createMonthlyPlan('2026-12');
+    const operation = engine.exportBackup().operations.find(item => item.asset === 'WORLD')!;
+    const pending = { ...engine.exportBackup(), operations: [{ ...operation, type: 'TRANSFER' as const }] };
+    expect(service.reviewV3(pending, current)).toMatchObject({ available: false, reason: expect.stringContaining('pendientes') });
+  });
+
+
   it('returns null rather than fictitious zero weights or targets when valuations are absent', () => {
     const state = initialGlobalState();
     const valuations = new RebalancingService(now).valuations(state);

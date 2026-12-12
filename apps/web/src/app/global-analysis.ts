@@ -29,6 +29,20 @@ import type { Problem } from './store';
         <div class="table-scroll" tabindex="0" role="region" aria-label="Valoración y pesos por bloque"><table><thead><tr><th scope="col">Bloque</th><th scope="col" class="numeric">Valor</th><th scope="col">Fecha</th><th scope="col" class="numeric">Peso real</th><th scope="col" class="numeric">Objetivo</th><th scope="col" class="numeric">Objetivo EUR</th><th scope="col" class="numeric">Desviación</th><th scope="col">Acción</th></tr></thead><tbody>@for (valuation of dashboard.valuations; track valuation.block) { <tr><th scope="row">{{ blockNames[valuation.block] }}</th><td class="numeric">{{ valuation.valueCents | money }}</td><td>{{ valuation.asOf | day }}</td><td class="numeric">{{ valuation.actualBps | ratio:true }}</td><td class="numeric">{{ valuation.targetBps | ratio:true }}</td><td class="numeric">{{ valuation.targetCents | money }}</td><td class="numeric">{{ valuation.deviationCents | money }}</td><td><button type="button" class="secondary" (click)="openValuation(valuation.block, valuation.valueCents)" [disabled]="store.busy()">Registrar valoración</button></td></tr> }</tbody></table></div>
       </section>
 
+      <section class="panel" aria-labelledby="v3-rebalance-title"><div class="section-heading"><div><p class="eyebrow">BALANCEO DEL NÚCLEO V3</p><h2 id="v3-rebalance-title">Comprobación de desviaciones</h2></div><span class="badge">{{ dashboard.v3Rebalance.needed ? 'Revisar' : 'Informativo' }}</span></div>
+        <p>La aportación mensual DCA100 es independiente. Esta revisión compara el patrimonio V3 existente, incluido monetario, con el objetivo actual del motor.</p>
+        @if (!dashboard.v3Rebalance.available) { <p class="notice info">{{ dashboard.v3Rebalance.reason }}</p> }
+        @else if (!dashboard.v3Rebalance.needed) { <p class="notice success">{{ dashboard.v3Rebalance.reason }}</p> }
+        @else {
+          <p class="notice warning" role="alert">Falta balancear el núcleo V3. Revise los traspasos estimados antes de hacer cualquier operación.</p>
+          <p class="hint">Umbral: 2 puntos porcentuales o 100 €, el mayor. Valoraciones desde {{ dashboard.v3Rebalance.valuationAsOf | day }}. No se ha enviado ni registrado ningún traspaso.</p>
+          <details><summary>Revisar rebalanceo propuesto</summary>
+            <div class="table-scroll" tabindex="0" role="region" aria-label="Posiciones V3 frente al objetivo"><table><thead><tr><th scope="col">Activo</th><th scope="col" class="numeric">Actual</th><th scope="col" class="numeric">Objetivo</th><th scope="col" class="numeric">Desviación</th><th scope="col" class="numeric">Desviación %</th></tr></thead><tbody>@for (asset of v3Assets; track asset) { <tr><th scope="row">{{ coreNames[asset] }}</th><td class="numeric">{{ dashboard.v3Rebalance.current?.[asset] | money }}</td><td class="numeric">{{ dashboard.v3Rebalance.desired?.[asset] | money }}</td><td class="numeric">{{ dashboard.v3Rebalance.deviations?.[asset] | money }}</td><td class="numeric">{{ deviationBps(asset) | ratio:true }}</td></tr> }</tbody></table></div>
+            @if (dashboard.v3Rebalance.transfers.length) { <div class="table-scroll" tabindex="0" role="region" aria-label="Traspasos V3 estimados"><table><thead><tr><th scope="col">Origen</th><th scope="col">Destino</th><th scope="col" class="numeric">Importe estimado</th></tr></thead><tbody>@for (transfer of dashboard.v3Rebalance.transfers; track $index) { <tr><td>{{ coreNames[transfer.from] }}</td><td>{{ coreNames[transfer.to] }}</td><td class="numeric">{{ transfer.amountCents | money }}</td></tr> }</tbody></table></div><p class="hint">Estimación antes de costes, impuestos y movimientos posteriores. Confirme saldos y fiscalidad; no es una orden automática.</p> }
+          </details>
+        }
+      </section>
+
       <section class="panel" aria-labelledby="annual-review-title"><div class="section-heading"><div><p class="eyebrow">REVISIÓN ANUAL · {{ dashboard.annualReview.year }}</p><h2 id="annual-review-title">Reequilibrar aportando antes que vendiendo</h2></div>@if (dashboard.annualReview.available && dashboard.annualReview.operations.length) { <button type="button" class="secondary" (click)="openAnnualReview()" [disabled]="store.busy()">Crear operaciones pendientes…</button> }</div>
         @if (!dashboard.annualReview.available) { <p class="notice info">{{ dashboard.annualReview.reason || 'La revisión anual no está disponible con los datos actuales.' }}</p> } @else if (!dashboard.annualReview.operations.length) { <p class="empty-inline">No se proponen operaciones de reequilibrio.</p> } @else {
           <p class="notice warning">La propuesta no vende automáticamente. ETC, ETP y acciones pueden tener impacto fiscal; revise cada aviso.</p><div class="table-scroll" tabindex="0" role="region" aria-label="Propuesta de revisión anual"><table><thead><tr><th scope="col">Bloque</th><th scope="col">Tipo / activo</th><th scope="col" class="numeric">Importe</th><th scope="col">Motivo y fiscalidad</th></tr></thead><tbody>@for (operation of dashboard.annualReview.operations; track $index) { <tr><th scope="row">{{ blockNames[operation.block] }}</th><td>{{ operation.type }} · {{ operation.asset }}</td><td class="numeric">{{ operation.amountCents | money }}</td><td>{{ operation.reason }}@if (operation.taxWarning) { <span class="badge warning-badge">Aviso fiscal</span> }</td></tr> }</tbody></table></div>
@@ -53,6 +67,12 @@ export class GlobalAnalysisComponent {
   readonly operationStatus: Record<string, string> = { PENDING: 'Pendiente', SUBMITTED: 'Enviado · no ejecutado', PARTIALLY_EXECUTED: 'Parcialmente ejecutado', SETTLED: 'Liquidado', CANCELLED: 'Cancelado', FAILED: 'Fallido', SUPERSEDED: 'Sustituido' };
   readonly blockNames: Record<GlobalBlock, string> = { V3: 'Núcleo V3', STOCK: 'Stock picking', HEALTHCARE: 'Salud', GOLD: 'Oro', BITCOIN: 'Bitcoin' };
   private readonly blockOrder: readonly GlobalBlock[] = ['V3', 'STOCK', 'HEALTHCARE', 'GOLD', 'BITCOIN'];
+  readonly v3Assets = ['WORLD', 'SP500', 'NASDAQ', 'CASH'] as const;
+  readonly coreNames = { WORLD: 'MSCI World', SP500: 'S&P 500', NASDAQ: 'Nasdaq 100', CASH: 'Monetario' };
+  deviationBps(asset: typeof this.v3Assets[number]): number | null {
+    const review = this.store.dashboard().data?.v3Rebalance;
+    return review?.deviations && review.equityCents ? Math.round(review.deviations[asset] / review.equityCents * 10000) : null;
+  }
   valuationBlock: GlobalBlock | null = null; valuationAmount = ''; valuationDate = '';
   readonly valuationError = signal<Problem | null>(null);
   readonly annualError = signal<Problem | null>(null);

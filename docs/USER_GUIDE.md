@@ -42,6 +42,8 @@ Al abrir la aplicación se revisa el plan actual con esa evaluación. Solo se su
 
 **Análisis** reúne patrimonio, pesos, revisión anual y rendimiento. Sin valoraciones completas, las métricas que dependen de ellas muestran «No disponible», nunca cero. La revisión anual crea propuestas pendientes y advertencias fiscales, no vende automáticamente.
 
+**Comprobación de desviaciones del núcleo V3** avisa cuando algún activo se desvía del objetivo vigente en al menos **2 puntos porcentuales o 100 €, el mayor**. Requiere mercado actualizado, valoraciones por instrumento de World, S&P 500, Nasdaq y monetario, y ausencia de traspasos pendientes. Si falta alguno, indica que no puede comprobarse; nunca interpreta el hueco como saldo cero. La propuesta usa el patrimonio V3 existente, muestra origen/destino/importe estimado y no registra ni envía operaciones. Es independiente de la aportación DCA100 y distinta de la revisión anual por bloques.
+
 Las proyecciones usan tasas anuales introducidas por ti; no son predicciones ni simulaciones Monte Carlo. Las comparaciones históricas no son resultados reales de tu cartera ni garantías futuras.
 
 ## Datos de mercado y copias

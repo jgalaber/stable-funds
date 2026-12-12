@@ -96,6 +96,7 @@ export class GlobalPortfolioEngine {
       lastSignalSession: evaluation?.signal?.session ?? evaluation?.asOf ?? null,
       nextContributionSession: evaluation?.nextContributionSession ?? null,
       evaluation: copy(evaluation),
+      v3Rebalance: this.rebalancing.reviewV3(this.current, evaluation),
       annualReview: this.rebalancing.annualReview(this.current, Number(this.now().toISOString().slice(0, 4))),
     };
   }

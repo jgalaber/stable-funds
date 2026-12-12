@@ -1,4 +1,4 @@
-import type { Metrics, NavPoint, StrategyConfig } from '@stable-funds/contracts';
+import type { Asset, Metrics, NavPoint, PositionsCents, StrategyConfig, Transfer, WeightsBps } from '@stable-funds/contracts';
 import type { V3Evaluation } from './v3.js';
 
 export const GLOBAL_PORTFOLIO_ID = 'GLOBAL_PORTFOLIO_V1' as const;
@@ -64,6 +64,13 @@ export interface RebalanceOperationPreview {
   block: GlobalBlock; type: OperationType; asset: GlobalAsset; instrumentId: string | null;
   amountCents: number; originAsset?: GlobalAsset; originCents?: number; taxWarning: boolean; reason: string;
 }
+export interface V3RebalanceReview {
+  available: boolean; needed: boolean; reason: string | null;
+  equityCents: number | null; valuationAsOf: string | null;
+  target: WeightsBps | null; current: PositionsCents | null; desired: PositionsCents | null;
+  deviations: Readonly<Record<Asset, number>> | null;
+  transfers: readonly Transfer[];
+}
 export interface RebalanceProposal {
   year: number; valuations: readonly BlockValuation[]; operations: readonly RebalanceOperationPreview[];
   contributionAlternativeCents: Readonly<Record<GlobalBlock, number>> | null;
@@ -91,6 +98,7 @@ export interface GlobalDashboard {
   lastSignalSession: string | null; nextContributionSession: string | null;
   annualReview: RebalanceProposal;
   evaluation: V3Evaluation | null;
+  v3Rebalance: V3RebalanceReview;
 }
 
 export interface GlobalState {
