@@ -66,7 +66,7 @@ function blocks(value: unknown): Record<string, unknown> {
 export function validateGlobalState(value: unknown, today = new Date().toISOString().slice(0, 10)): GlobalState {
   json(value);
   const allocation = new AllocationService();
-  const state = object(value, ['schemaVersion', 'config', 'instruments', 'plans', 'operations', 'valuations', 'stockReserveCents', 'projection'], ['holdingRecords']);
+  const state = object(value, ['schemaVersion', 'config', 'instruments', 'plans', 'operations', 'valuations', 'stockReserveCents', 'projection'], ['holdingRecords', 'stockHandledMonths']);
   if (state.schemaVersion !== 1) throw new Error('Versión de estado global incompatible');
   const config = object(state.config, ['id', 'monthlyTotalCents', 'weightsBps', 'v3']);
   if (config.id !== GLOBAL_PORTFOLIO_ID) throw new Error('Identidad de cartera global inválida');
@@ -162,12 +162,19 @@ export function validateGlobalState(value: unknown, today = new Date().toISOStri
     const rate = projection[key];
     if (rate !== null && (typeof rate !== 'number' || !Number.isFinite(rate) || rate < -1)) throw new Error('Escenario de proyección inválido');
   }
-  return { ...(state as unknown as GlobalState), config: { ...(config as unknown as GlobalState['config']), v3 }, instruments, holdingRecords: holdingRecords as unknown as NonNullable<GlobalState['holdingRecords']> };
+  const stockHandledMonths = state.stockHandledMonths === undefined ? [] : list(state.stockHandledMonths, 'stockHandledMonths');
+  const handledSeen = new Set<string>();
+  for (const month of stockHandledMonths) {
+    text(month, 'stockHandledMonths');
+    if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month as string)) throw new Error('Mes de stock picking inválido');
+    unique(handledSeen, month as string);
+  }
+  return { ...(state as unknown as GlobalState), config: { ...(config as unknown as GlobalState['config']), v3 }, instruments, holdingRecords: holdingRecords as unknown as NonNullable<GlobalState['holdingRecords']>, stockHandledMonths: stockHandledMonths as string[] };
 }
 
 export function restoreGlobalBackup(value: unknown, today = new Date().toISOString().slice(0, 10)): GlobalRepository {
   json(value);
-  const backup = object(value, ['format', 'version', 'exportedAt', 'schemaVersion', 'config', 'instruments', 'plans', 'operations', 'valuations', 'stockReserveCents', 'projection'], ['holdingRecords']);
+  const backup = object(value, ['format', 'version', 'exportedAt', 'schemaVersion', 'config', 'instruments', 'plans', 'operations', 'valuations', 'stockReserveCents', 'projection'], ['holdingRecords', 'stockHandledMonths']);
   if (backup.format !== 'stable-funds-global' || backup.version !== 1) throw new Error('Formato o versión de backup global no compatible');
   instant(backup.exportedAt);
   const { format, version, exportedAt, ...state } = backup;

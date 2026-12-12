@@ -124,6 +124,21 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
     expect(service.exportBackup().plans).toHaveLength(2);
   });
 
+  it('marks stock reserve as handled externally without creating or changing financial operations', () => {
+    const service = engine();
+    service.createMonthlyPlan('2026-01');
+    const operations = service.exportBackup().operations;
+    service.setStockHandled('2026-01', true);
+    expect(service.getDashboard().stockHandledMonths).toEqual(['2026-01']);
+    expect(service.exportBackup().operations).toEqual(operations);
+    expect(service.exportBackup().stockReserveCents).toBe(18000);
+    expect(service.getDashboard().performance.reservedStockCents).toBe(18000);
+    service.setStockHandled('2026-01', false);
+    expect(service.getDashboard().stockHandledMonths).toEqual([]);
+    expect(service.exportBackup().operations).toEqual(operations);
+    expect(() => service.setStockHandled('2026-13', true)).toThrow();
+  });
+
   it('binds a newly configured monetary fund to the pending defensive step', () => {
     const service = engine(initialGlobalState(), evaluation({ WORLD: 0, SP500: 0, NASDAQ: 0, CASH: 10000 }));
     service.createMonthlyPlan('2026-01');

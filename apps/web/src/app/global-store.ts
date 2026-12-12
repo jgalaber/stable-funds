@@ -56,6 +56,9 @@ export class GlobalStore {
   createMonthlyPlan(month?: string): Promise<boolean> {
     return this.run(service => service.createMonthlyPlan(month), 'Plan mensual preparado. Ninguna operación se ha enviado ni ejecutado.');
   }
+  setStockHandled(month: string, handled: boolean): Promise<boolean> {
+    return this.run(service => service.setStockHandled(month, handled), handled ? 'Stock picking marcado como gestionado fuera de Stable Funds. No se ha creado ninguna operación.' : 'Marca de stock picking retirada.');
+  }
   saveInstrument(input: InstrumentInput): Promise<boolean> {
     return this.run(service => {
       const saved = service.saveInstrument(input);

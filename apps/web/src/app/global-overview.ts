@@ -9,9 +9,10 @@ import { ResourceStateComponent } from './resource-state';
 
 interface StepCard {
   id: string; block: GlobalBlock; title: string; amountCents: number | null;
-  status: 'PENDING' | 'SUBMITTED' | 'PARTIALLY_EXECUTED' | 'SETTLED' | 'CANCELLED' | 'FAILED' | 'BLOCKED' | 'OPTIONAL';
+  status: 'PENDING' | 'SUBMITTED' | 'PARTIALLY_EXECUTED' | 'SETTLED' | 'HANDLED' | 'CANCELLED' | 'FAILED' | 'BLOCKED' | 'OPTIONAL';
   lead: string; how: readonly string[]; notes: readonly string[]; failure: string | null; detail: string | null;
   operation: GlobalOperation | null; link: { label: string; path: string } | null; ready: boolean;
+  handledMonth?: string | null;
 }
 
 const typeVerbs: Record<string, string> = { SUBSCRIPTION: 'Suscriba', PURCHASE: 'Compra', SALE: 'Venda', TRANSFER: 'Traspase' };
@@ -49,7 +50,7 @@ const coreAssets: Record<string, string> = { WORLD: 'World', SP500: 'S&P 500', N
           @for (step of steps(); track step.id) {
             <li class="step-card" [attr.data-status]="step.status">
               <div class="step-top">
-                <span class="step-check" aria-hidden="true">{{ step.status === 'SETTLED' ? '✓' : $index + 1 }}</span>
+                <span class="step-check" aria-hidden="true">{{ step.status === 'SETTLED' || step.status === 'HANDLED' ? '✓' : $index + 1 }}</span>
                 <div class="step-title"><p class="eyebrow">{{ blockNames[step.block] }}</p><h3>{{ step.title }}</h3></div>
                 @if (step.amountCents !== null) { <strong class="step-amount">{{ step.amountCents | money }}</strong> }
               </div>
@@ -65,6 +66,7 @@ const coreAssets: Record<string, string> = { WORLD: 'World', SP500: 'S&P 500', N
                   @case ('PARTIALLY_EXECUTED') { @if (step.operation; as operation) { <button type="button" class="primary check-button" (click)="executionDialog().open(operation, 'confirm')" [disabled]="store.busy() || !step.ready"><span aria-hidden="true">✓</span>Marcar el resto como realizado</button><button type="button" class="quiet" (click)="openStatus(operation, 'fail')" [disabled]="store.busy()">Marcar fallida</button> } }
                   @case ('SETTLED') { @if (step.operation; as operation) { <button type="button" class="quiet" (click)="executionDialog().open(operation, 'correct')" [disabled]="store.busy()">Añadir corrección</button> } }
                 }
+                @if (step.handledMonth; as month) { <button type="button" class="primary check-button" (click)="store.setStockHandled(month, step.status !== 'HANDLED')" [disabled]="store.busy()"><span aria-hidden="true">✓</span>{{ step.status === 'HANDLED' ? 'Deshacer gestión externa' : 'Marcar como gestionado' }}</button> }
                 @if (step.link; as link) { <a class="button-link" [routerLink]="link.path">{{ link.label }}</a> }
               </div>
               @if (step.operation?.executions.length) { <details class="step-detail"><summary>Registro de este paso ({{ step.operation.executions.length }})</summary><div class="table-scroll" tabindex="0" role="region" aria-label="Ejecuciones registradas"><table><thead><tr><th scope="col">Fecha</th><th scope="col" class="numeric">Importe</th><th scope="col">Unidades</th><th scope="col" class="numeric">Precio</th><th scope="col" class="numeric">Comisiones</th><th scope="col">Notas</th></tr></thead><tbody>@for (execution of step.operation.executions; track execution.id) { <tr><th scope="row">{{ execution.effectiveAt | day }}</th><td class="numeric">{{ execution.amountCents | money }}</td><td>{{ execution.units || 'No disponible' }}</td><td class="numeric">{{ execution.price | quantity }}</td><td class="numeric">{{ execution.feesCents | money }}</td><td>{{ execution.notes || '—' }}</td></tr> }</tbody></table></div><p class="hint">Las correcciones se añaden como nuevos registros; nada se borra.</p></details> }
@@ -94,7 +96,7 @@ export class GlobalOverviewComponent {
   readonly executionDialog = () => this.executionDialogRef();
   private readonly statusDialog = viewChild.required<ElementRef<HTMLDialogElement>>('statusDialog');
   readonly statusLabels = { CURRENT: 'Datos de mercado al día', STALE: 'Datos de mercado retrasados', UNAVAILABLE: 'Sin datos de mercado' };
-  readonly stepLabels: Record<StepCard['status'], string> = { PENDING: 'Pendiente', SUBMITTED: 'Enviado, sin confirmar', PARTIALLY_EXECUTED: 'Ejecutado en parte', SETTLED: 'Hecho', CANCELLED: 'Cancelado', FAILED: 'Fallido', BLOCKED: 'Sin configurar', OPTIONAL: 'En reserva' };
+  readonly stepLabels: Record<StepCard['status'], string> = { PENDING: 'Pendiente', SUBMITTED: 'Enviado, sin confirmar', PARTIALLY_EXECUTED: 'Ejecutado en parte', SETTLED: 'Hecho', HANDLED: 'Gestionado fuera de aquí', CANCELLED: 'Cancelado', FAILED: 'Fallido', BLOCKED: 'Sin configurar', OPTIONAL: 'En reserva' };
   readonly blockNames: Record<GlobalBlock, string> = { V3: 'Núcleo V3', STOCK: 'Stock picking', HEALTHCARE: 'Salud', GOLD: 'Oro', BITCOIN: 'Bitcoin' };
   private readonly blockOrder: readonly GlobalBlock[] = ['V3', 'STOCK', 'HEALTHCARE', 'GOLD', 'BITCOIN'];
   private readonly today = new Date().toISOString().slice(0, 10);
@@ -106,7 +108,8 @@ export class GlobalOverviewComponent {
 
   readonly steps = computed<readonly StepCard[]>(() => {
     const dashboard = this.store.dashboard().data;
-    if (!dashboard?.plan) return [];
+    const month = dashboard?.plan?.month;
+    if (!dashboard?.plan || !month) return [];
     const reservedStockCents = dashboard.plan.reservedStockCents;
     return this.blockOrder.flatMap(block => {
       const operations = dashboard.operations.filter(operation => operation.block === block && !['SUPERSEDED', 'CANCELLED', 'FAILED'].includes(operation.status));
@@ -117,11 +120,11 @@ export class GlobalOverviewComponent {
         notes: [], failure: null, detail: null, link: { label: 'Actualizar datos de mercado', path: '/global/datos' },
       }];
       if (operations.length) return operations.map(operation => this.operationCard(dashboard, operation));
-      if (block === 'STOCK' && reservedStockCents > 0) return [this.reserveCard(reservedStockCents)];
+      if (block === 'STOCK' && reservedStockCents > 0) return [this.reserveCard(reservedStockCents, month, dashboard.stockHandledMonths.includes(month))];
       return [];
     });
   });
-  readonly doneCount = computed(() => this.steps().filter(step => step.status === 'SETTLED').length);
+  readonly doneCount = computed(() => this.steps().filter(step => step.status === 'SETTLED' || step.status === 'HANDLED').length);
   readonly totalCount = computed(() => this.steps().filter(step => step.status !== 'OPTIONAL').length);
 
   private operationCard(dashboard: GlobalDashboard, operation: GlobalOperation): StepCard {
@@ -163,11 +166,11 @@ export class GlobalOverviewComponent {
     };
   }
 
-  private reserveCard(cents: number): StepCard {
+  private reserveCard(cents: number, month: string, handled: boolean): StepCard {
     return {
-      id: 'stock-reserve', block: 'STOCK', title: 'Stock picking · sin acción elegida', amountCents: cents, status: 'OPTIONAL', failure: null, detail: null, operation: null, ready: false,
-      lead: `${euros(cents)} quedan en reserva. No se compra ninguna acción por usted.`,
-      how: ['Si quiere invertir esta parte, elija una acción en Instrumentos.', 'Si no, déjela en reserva: se acumula mientras no elija una acción.'],
+      id: 'stock-reserve', block: 'STOCK', title: 'Stock picking · sin acción elegida', amountCents: cents, status: handled ? 'HANDLED' : 'OPTIONAL', failure: null, detail: null, operation: null, ready: false, handledMonth: month,
+      lead: handled ? `Reserva de ${euros(cents)} marcada como gestionada fuera de Stable Funds.` : `${euros(cents)} quedan en reserva. No se compra ninguna acción por usted.`,
+      how: handled ? ['La reserva sigue formando parte de la cartera.', 'Puede deshacer esta marca cuando lo necesite.'] : ['Si quiere invertir esta parte, elija una acción en Instrumentos.', 'Si lo gestiona fuera, márquelo como gestionado.'],
       notes: [], link: { label: 'Elegir acción', path: '/instrumentos' },
     };
   }

@@ -31,7 +31,7 @@ Cada plan reparte la aportación configurable entre cinco bloques: Núcleo V3 60
 - Una nueva sesión revisa solo los pasos pendientes; los enviados o ejecutados se conservan. Si un envío fue erróneo y aún no se ha ejecutado, puedes **Cancelarlo**: deja de aparecer en el plan activo, conserva su historial y el plan pendiente se regenera con la señal vigente.
 - No se permite registrar una ejecución con fecha futura ni anterior a la mínima del paso.
 - Cancelar o marcar fallida requiere un motivo y conserva el historial. Corregir una ejecución liquidada añade un registro, no reescribe los anteriores.
-- Stock picking sin acción seleccionada queda como reserva, sin inventar compras.
+- Stock picking sin acción seleccionada queda como reserva, sin inventar compras. Usa **Marcar como gestionado** si lo gestionas fuera de Stable Funds: muestra un check, se guarda por mes y no crea operaciones ni cambia la reserva. Puedes deshacerlo.
 - Un plan cuenta como aportado desde el primer día de su mes; antes solo suma lo ejecutado realmente. Los registros independientes de Mi cartera se contabilizan aparte.
 
 ## Señales

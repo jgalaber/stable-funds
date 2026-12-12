@@ -11,7 +11,7 @@ import type {
   ExecutionInput, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState, HoldingInput, HoldingRecord,
   GlobalValuation, Instrument, InstrumentInput, MonthlyPlan, ProjectionPoint, ProjectionScenario, RebalanceProposal,
 } from './types.js';
-import { assertCents, copy } from './utils.js';
+import { assertCents, assertMonth, copy } from './utils.js';
 import { PortfolioValuationService, type PerformanceSeries } from './valuation.js';
 import type { V3Evaluation } from './v3.js';
 
@@ -79,6 +79,11 @@ export class GlobalPortfolioEngine {
     this.current = { ...this.current, instruments: saved.instruments };
     return { ...saved.instrument };
   }
+  setStockHandled(month: string, handled: boolean): void {
+    assertMonth(month);
+    const months = this.current.stockHandledMonths ?? [];
+    this.current = { ...this.current, stockHandledMonths: handled ? [...new Set([...months, month])] : months.filter(item => item !== month) };
+  }
 
   getDashboard(): GlobalDashboard {
     const evaluation = this.evaluate();
@@ -97,6 +102,7 @@ export class GlobalPortfolioEngine {
       nextContributionSession: evaluation?.nextContributionSession ?? null,
       evaluation: copy(evaluation),
       v3Rebalance: this.rebalancing.reviewV3(this.current, evaluation),
+      stockHandledMonths: [...(this.current.stockHandledMonths ?? [])],
       annualReview: this.rebalancing.annualReview(this.current, Number(this.now().toISOString().slice(0, 4))),
     };
   }

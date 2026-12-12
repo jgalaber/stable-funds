@@ -97,6 +97,7 @@ export interface GlobalDashboard {
   pendingCount: number; completedCount: number; dataStatus: 'CURRENT' | 'STALE' | 'UNAVAILABLE';
   lastSignalSession: string | null; nextContributionSession: string | null;
   annualReview: RebalanceProposal;
+  stockHandledMonths: readonly string[];
   evaluation: V3Evaluation | null;
   v3Rebalance: V3RebalanceReview;
 }
@@ -106,5 +107,7 @@ export interface GlobalState {
   plans: readonly MonthlyPlan[]; operations: readonly GlobalOperation[];
   valuations: readonly GlobalValuation[]; stockReserveCents: number;
   holdingRecords?: readonly HoldingRecord[];
+  /** Months whose stock-picking reserve was handled outside Stable Funds; never a financial operation. */
+  stockHandledMonths?: readonly string[];
   projection: ProjectionScenario;
 }
