@@ -1,4 +1,4 @@
-import { NASDAQ15_CONFIG } from '@stable-funds/domain';
+import { NASDAQ15_DCA100_CONFIG } from '@stable-funds/domain';
 import { GLOBAL_PORTFOLIO_ID, type GlobalBlock, type GlobalConfig, type GlobalState, type Instrument } from './types.js';
 
 export const GLOBAL_WEIGHTS_BPS: Readonly<Record<GlobalBlock, number>> = Object.freeze({ V3: 6000, STOCK: 1800, HEALTHCARE: 1000, GOLD: 1000, BITCOIN: 200 });
@@ -6,7 +6,7 @@ export const DEFAULT_GLOBAL_CONFIG: GlobalConfig = Object.freeze({
   id: GLOBAL_PORTFOLIO_ID,
   monthlyTotalCents: 100000,
   weightsBps: GLOBAL_WEIGHTS_BPS,
-  v3: Object.freeze({ ...NASDAQ15_CONFIG, monthlyContributionCents: 60000 }),
+  v3: Object.freeze({ ...NASDAQ15_DCA100_CONFIG, monthlyContributionCents: 60000 }),
 });
 export const DEFAULT_INSTRUMENTS: readonly Instrument[] = Object.freeze([
   { id: 'world-myinvestor', asset: 'WORLD', name: 'iShares Developed World', isin: 'IE000ZYRH0Q7', entity: 'MyInvestor', currency: 'EUR', kind: 'FUND', taxDeferred: true, costBps: null },

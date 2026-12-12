@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MarketSnapshot, StrategyState } from '@stable-funds/contracts';
-import { NASDAQ15_CONFIG, calculateContribution, createStrategyConfig, decide, initialState } from './index.js';
+import { NASDAQ15_CONFIG, NASDAQ15_DCA100_CONFIG, calculateContribution, createStrategyConfig, decide, initialState } from './index.js';
 
 // SYNTHETIC scenarios only: not market observations or performance claims.
 const covariance = (sigma: number) => Array.from({ length: 3 }, () => Array.from({ length: 3 }, () => sigma * sigma));
@@ -15,6 +15,46 @@ const snapshot = (overrides: Partial<MarketSnapshot> = {}): MarketSnapshot => ({
 });
 
 const decideN15 = (previous: StrategyState, current: MarketSnapshot) => decide(previous, current, NASDAQ15_CONFIG);
+
+describe('V3_N15_DCA100', () => {
+  it('allocates all new money to target weights without a forced cash reserve', () => {
+    const config = createStrategyConfig('V3_N15');
+    expect(config).toMatchObject({ strategyId: 'V3_N15_DCA100', strategyVersion: '2.0', contributionPolicyVersion: '2.0', contributionRiskCapBps: 10000 });
+    const scenarios = [
+      { WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 },
+      { WORLD: 6000, SP500: 0, NASDAQ: 1500, CASH: 2500 },
+      { WORLD: 5000, SP500: 0, NASDAQ: 5000, CASH: 0 },
+      { WORLD: 2500, SP500: 0, NASDAQ: 7500, CASH: 0 },
+      { WORLD: 0, SP500: 0, NASDAQ: 10000, CASH: 0 },
+      { WORLD: 0, SP500: 0, NASDAQ: 0, CASH: 10000 },
+    ] as const;
+    for (const target of scenarios) {
+      const allocation = calculateContribution(100000, target, config.contributionRiskCapBps);
+      expect(Object.values(allocation).reduce((sum, amount) => sum + amount, 0)).toBe(100000);
+      expect(Object.values(allocation).every(amount => Number.isSafeInteger(amount) && amount >= 0)).toBe(true);
+      expect(allocation).toEqual({ WORLD: target.WORLD * 10, SP500: 0, NASDAQ: target.NASDAQ * 10, CASH: target.CASH * 10 });
+    }
+  });
+
+  it('conserves exact cents and preserves every quantitative decision', () => {
+    for (const ndxCloseUsd of [100, 85, 80, 75, 65]) {
+      const frozen = decide(state(), snapshot({ ndxCloseUsd }), NASDAQ15_CONFIG);
+      const current = decide(state(), snapshot({ ndxCloseUsd }), NASDAQ15_DCA100_CONFIG);
+      expect(current.state).toEqual(frozen.state);
+      expect(current.target).toEqual(frozen.target);
+      expect(current.reasonCodes).toEqual(frozen.reasonCodes);
+      const allocation = calculateContribution(1, frozen.target, NASDAQ15_DCA100_CONFIG.contributionRiskCapBps);
+      expect(Object.values(allocation).reduce((sum, amount) => sum + amount, 0)).toBe(1);
+      expect(Object.values(allocation).every(amount => Number.isSafeInteger(amount) && amount >= 0)).toBe(true);
+    }
+    const excluded = ['strategyId', 'strategyVersion', 'contributionPolicyVersion', 'contributionRiskCapBps', 'initialCapitalCents', 'monthlyContributionCents'];
+    expect(Object.fromEntries(Object.entries(NASDAQ15_DCA100_CONFIG).filter(([key]) => !excluded.includes(key))))
+      .toEqual(Object.fromEntries(Object.entries(NASDAQ15_CONFIG).filter(([key]) => !excluded.includes(key))));
+    expect(NASDAQ15_CONFIG.contributionRiskCapBps).toBe(7500);
+    expect(calculateContribution(40000, { WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 }, NASDAQ15_CONFIG.contributionRiskCapBps))
+      .toEqual({ WORLD: 25500, SP500: 0, NASDAQ: 4500, CASH: 10000 });
+  });
+});
 
 describe('V3_N15_FROZEN_20261210', () => {
   it('allocates 85% core and 15% Nasdaq without a permanent cash reserve', () => {
@@ -44,6 +84,7 @@ describe('V3_N15_FROZEN_20261210', () => {
   });
   it('keeps the frozen identity, default 400 EUR and automatic core', () => {
     expect(NASDAQ15_CONFIG).toMatchObject({ strategyId: 'V3_N15_FROZEN_20261210', strategyVersion: '1.0', monthlyContributionCents: 40000, nasdaqFloorBps: 1500 });
+    expect(createStrategyConfig('V3_N15')).toMatchObject({ strategyId: 'V3_N15_DCA100', strategyVersion: '2.0', contributionRiskCapBps: 10000 });
     expect(() => createStrategyConfig('V3_N15', 500000, 40000, 'WORLD')).toThrow('momentum');
     expect(createStrategyConfig('V3_BALANCED')).not.toHaveProperty('nasdaqFloorBps');
   });

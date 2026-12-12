@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import type { MarketRow, WeightsBps } from '@stable-funds/contracts';
-import { NASDAQ15_CONFIG } from '@stable-funds/domain';
+import { NASDAQ15_CONFIG, NASDAQ15_DCA100_CONFIG } from '@stable-funds/domain';
 import { createSyntheticMarketRows } from '@stable-funds/fixtures';
 import { parseNasdaq15Dataset } from '@stable-funds/infrastructure/market';
 import { auditNasdaq15Parity, replayNasdaq15Research } from './nasdaq15.js';
@@ -27,6 +27,23 @@ describe('N15 frozen execution accounting', () => {
     expect(result.executions.find(item => item.kind === 'BUY:CASH')!.costCents).toBe(10);
     const riskPurchases = result.executions.filter(item => item.kind === 'BUY:WORLD' || item.kind === 'BUY:NASDAQ');
     expect(riskPurchases.reduce((sum, item) => sum + item.amountCents + item.costCents, 0)).toBe(30000);
+    expect(result.finalState.lastTarget).toEqual(target(8500, 1500, 0));
+  });
+
+  it('invests all 400 EUR according to target and never buys extra money-market cash', () => {
+    const rows = flat();
+    rows[1]!.monthlyFlowCents = 40000;
+    const result = replay(rows, {
+      strategy: 'V3_N15', execution: { additionalTransitSessions: 4, feeBps: 10 },
+      config: NASDAQ15_DCA100_CONFIG, warmup: 'RESEARCH_PERMISSIVE',
+      frozenTargets: rows.map(row => ({ session: row.session, weights: target(8500, 1500, 0) })),
+    });
+    expect(result.contributionCount).toBe(1);
+    expect(result.executions.filter(item => item.kind === 'BUY:CASH')).toHaveLength(0);
+    const purchases = result.executions.filter(item => item.kind === 'BUY:WORLD' || item.kind === 'BUY:NASDAQ');
+    expect(purchases.reduce((sum, item) => sum + item.amountCents + item.costCents, 0)).toBe(40000);
+    expect(purchases.find(item => item.kind === 'BUY:WORLD')!.amountCents).toBe(33966);
+    expect(purchases.find(item => item.kind === 'BUY:NASDAQ')!.amountCents).toBe(5994);
     expect(result.finalState.lastTarget).toEqual(target(8500, 1500, 0));
   });
 

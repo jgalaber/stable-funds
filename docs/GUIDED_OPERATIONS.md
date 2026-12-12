@@ -46,7 +46,7 @@ Después puede corregirse la fecha efectiva o el importe de cada hecho desde Mov
 
 La inversión inicial usa `allocateCents(capital,target)`, sin el cap75 del aporte. Si el objetivo normal es 100 % SP500, 5.000 EUR iniciales son 5.000 EUR SP500; si N15 exige 85/15, son 4.250 EUR núcleo y 750 EUR Nasdaq. Un estado defensivo sustituye esos ejemplos.
 
-DCA utiliza `calculateContribution`: máximo teórico 75 % de riesgo, proporcional al objetivo completo vigente después de defensas. No fuerza WORLD si está seleccionado SP500, no elimina Nasdaq de una etapa activa y no sortea bloqueo ni tendencia. Con riesgo objetivo inferior a 75 %, prevalece el objetivo. Mayores restos conserva céntimos; en importes mínimos el redondeo puede superar el porcentaje teórico.
+DCA utiliza `calculateContribution` con el límite de su configuración. V3/DCA75 mantiene el máximo teórico de 75 % de riesgo. **N15 DCA100 reparte el 100 % según el objetivo vigente y no añade monetario de reserva.** En ambos casos prevalecen el núcleo seleccionado, los escalones y todas las defensas; mayores restos conserva cada céntimo.
 
 Una señal de cambio afecta a **todo** el patrimonio, incluido monetario. `buildTransferPlan` no añade costes ni garantiza pesos reales exactos tras ejecución; los importes se recalculan con saldos confirmados. Un aporte coincidente con una señal no debe producir dos planes independientes.
 

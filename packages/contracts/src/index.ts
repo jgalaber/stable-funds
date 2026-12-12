@@ -5,6 +5,7 @@ export type Core = 'WORLD' | 'SP500';
 export type CorePolicy = 'AUTO' | Core;
 export type StrategyEngine = 'V3_BALANCED' | 'V3_N15';
 export const NASDAQ15_STRATEGY_ID = 'V3_N15_FROZEN_20261210' as const;
+export const NASDAQ15_DCA100_STRATEGY_ID = 'V3_N15_DCA100' as const;
 export type Stage = 0 | 1 | 2 | 3;
 export type SessionDate = string;
 export type MoneyCents = number;
@@ -26,13 +27,13 @@ export interface MarketSnapshot {
   warmup?: 'STRICT' | 'RESEARCH_PERMISSIVE';
 }
 export interface StrategyConfig {
-  strategyId: 'V3_BALANCED_DCA_SIMPLE_75' | 'V3_BALANCED_DCA_SIMPLE_75_FIXED_CORE' | typeof NASDAQ15_STRATEGY_ID;
-  strategyVersion: '3.0' | '3.1' | '1.0'; contributionPolicyVersion: '1.0';
+  strategyId: 'V3_BALANCED_DCA_SIMPLE_75' | 'V3_BALANCED_DCA_SIMPLE_75_FIXED_CORE' | typeof NASDAQ15_STRATEGY_ID | typeof NASDAQ15_DCA100_STRATEGY_ID;
+  strategyVersion: '3.0' | '3.1' | '1.0' | '2.0'; contributionPolicyVersion: '1.0' | '2.0';
   corePolicy?: CorePolicy;
-  /** Only V3_N15_FROZEN_20261210: transfer up to 15% from available core to Nasdaq after scaling. */
+  /** Both N15 versions: transfer up to 15% from available core to Nasdaq after scaling. */
   nasdaqFloorBps?: 1500;
   baseCurrency: 'EUR'; initialCapitalCents: number; monthlyContributionCents: number;
-  contributionRiskCapBps: 7500; drawdownThresholds: readonly [0.15, 0.20, 0.25];
+  contributionRiskCapBps: 7500 | 10000; drawdownThresholds: readonly [0.15, 0.20, 0.25];
   nasdaqBaseWeights: readonly [0, 0.5, 0.75, 1]; structuralDrawdown: 0.35;
   trendWindowSessions: 200; momentumWindowSessions: 126; momentumSwitchMargin: 0.02;
   covarianceWindowSessions: 63; annualizationSessions: 252; balancedVolatilityTrigger: 0.2;
@@ -80,7 +81,7 @@ export interface Metrics {
   troughDate: string | null; recoveryDate: string | null;
   annual: readonly {year: number; return: number; volatility: number | null; maxDrawdown: number}[];
 }
-export type BacktestStrategy = 'V3_SIMPLE_75' | 'V3_SMART' | 'V3_NO_FLOWS' | 'V3_N15' | 'CONTROL_50_50' | 'WORLD_BH' | 'SP500_BH' | 'NASDAQ_BH';
+export type BacktestStrategy = 'V3_SIMPLE_75' | 'V3_SMART' | 'V3_NO_FLOWS' | 'V3_N15' | 'V3_N15_FROZEN_20261210' | 'CONTROL_50_50' | 'WORLD_BH' | 'SP500_BH' | 'NASDAQ_BH';
 export interface ExecutionModel { additionalTransitSessions: 0 | 2 | 4 | 7; feeBps: number }
 export interface BacktestOptions {
   strategy: BacktestStrategy; execution: ExecutionModel; config: StrategyConfig;
@@ -142,7 +143,7 @@ export interface AllocationDto {
 }
 export interface ContributionPreviewDto {
   amountCents: number; allocation: PositionsCents | null; target: WeightsBps | null;
-  policy: 'DCA_SIMPLE_75'; available: boolean; reason: string | null;
+  policy: 'DCA_SIMPLE_75' | 'DCA100'; available: boolean; reason: string | null;
   nextSession?: SessionDate | null;
 }
 export interface SignalDto { id: string; session: string; target: WeightsBps; reasonCodes: readonly string[]; configHash: string }

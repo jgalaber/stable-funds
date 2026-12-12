@@ -84,7 +84,7 @@ export class BrowserStorage {
     };
     return promise;
   }
-  async commitGlobal(expectedRevision: number, state: GlobalState): Promise<number> {
+  async commitGlobal(expectedRevision: number, state: GlobalState, personal?: LocalPersonalInputs): Promise<number> {
     const { promise, resolve, reject } = Promise.withResolvers<number>();
     const transaction = this.database.transaction(stores, 'readwrite', { durability: 'strict' });
     let failure: unknown;
@@ -94,7 +94,8 @@ export class BrowserStorage {
       if (expectedRevision >= Number.MAX_SAFE_INTEGER) { failure = new Error('La revisión local supera el máximo seguro'); transaction.abort(); return; }
       try {
         transaction.objectStore('global').put(state, 'state');
-        if (expectedRevision === 0) {
+        if (personal) transaction.objectStore('personal').put(personal, 'inputs');
+        if (expectedRevision === 0 && !personal) {
           transaction.objectStore('personal').put({ portfolios: [], configurations: [], ledger: [] }, 'inputs');
           transaction.objectStore('market').put({ rows: [], audits: [] }, 'inputs');
         }

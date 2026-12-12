@@ -1,7 +1,7 @@
-import { ASSETS, type Portfolio, type StrategyConfig } from '@stable-funds/contracts';
+import { ASSETS, NASDAQ15_STRATEGY_ID, type Portfolio, type StrategyConfig } from '@stable-funds/contracts';
 import type { LocalBackup } from '@stable-funds/contracts/local';
 import type { LedgerRecord, Repository } from '@stable-funds/contracts/repository';
-import { validateConfig, sha256 } from '@stable-funds/domain';
+import { NASDAQ15_DCA100_CONFIG, validateConfig, sha256 } from '@stable-funds/domain';
 import { configHash } from '@stable-funds/backtest';
 import { LocalRepository } from '@stable-funds/infrastructure/local';
 import { isNyseSession, parseAsOf, parseSession, validateMarketRows, validateDataset, crosscheckNdx, parseFred, parseYahoo, type MarketDataset } from '@stable-funds/infrastructure/market';
@@ -150,13 +150,23 @@ export function restoreLocalBackup(value: unknown, options: { now?: () => Date }
     for (const [index, value] of item.revisions.entries()) {
       const revision = object(value, ['configHash', 'config', 'effectiveSession', 'createdAt']); instant(revision.createdAt);
       const config = configuration(revision.config, revision.configHash);
-      if (config.initialCapitalCents !== portfolio.config.initialCapitalCents) throw new Error('El capital inicial no puede cambiar entre configuraciones');
+      const isCurrent = index === item.revisions.length - 1;
+      if (config.strategyId === NASDAQ15_STRATEGY_ID && isCurrent) {
+        const nextConfig = { ...NASDAQ15_DCA100_CONFIG, initialCapitalCents: config.initialCapitalCents, monthlyContributionCents: config.monthlyContributionCents };
+        revision.config = nextConfig; revision.configHash = configHash(nextConfig);
+      }
+      const currentConfig = revision.config as StrategyConfig;
+      if (currentConfig.initialCapitalCents !== portfolio.config.initialCapitalCents) throw new Error('El capital inicial no puede cambiar entre configuraciones');
       if (index === 0) { if (revision.effectiveSession !== '0000-01-01') throw new Error('Falta configuración inicial'); }
       else { session(revision.effectiveSession); if (!isNyseSession(revision.effectiveSession) || revision.effectiveSession <= previous) throw new Error('Revisiones desordenadas o duplicadas'); }
       previous = revision.effectiveSession as string; accepted.add(revision.configHash as string);
     }
     const last = item.revisions.at(-1) as Record<string, unknown>;
-    if (last.configHash !== portfolio.configHash) throw new Error('La configuración actual no coincide con la última revisión');
+    if (last.configHash !== portfolio.configHash) {
+      const config = portfolio.config.strategyId === NASDAQ15_STRATEGY_ID ? { ...NASDAQ15_DCA100_CONFIG, initialCapitalCents: portfolio.config.initialCapitalCents, monthlyContributionCents: portfolio.config.monthlyContributionCents } : null;
+      if (!config || last.configHash !== configHash(config)) throw new Error('La configuración actual no coincide con la última revisión');
+      portfolio.config = config; portfolio.configHash = configHash(config);
+    }
     hashes.set(item.portfolioId, accepted);
   }
   if (configured.size !== portfolios.size) throw new Error('Falta historial de configuración de una cartera');

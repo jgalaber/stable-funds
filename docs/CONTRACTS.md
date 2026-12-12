@@ -24,9 +24,10 @@ Las exportaciones públicas se consultan en los `index.ts` de [domain](../packag
 |---|---|---|
 | V3 automático, referencia | `V3_BALANCED_DCA_SIMPLE_75` / `3.0` | Momentum mensual WORLD/SP500; capital 5.000 EUR y aporte 150 EUR por defecto |
 | V3 núcleo fijo | `V3_BALANCED_DCA_SIMPLE_75_FIXED_CORE` / `3.1` | `corePolicy=WORLD|SP500`; conserva filtros, escalones, bloqueo y volatilidad |
-| N15 | `V3_N15_FROZEN_20261210` / `1.0` | Núcleo AUTO obligatorio, `nasdaqFloorBps=1500`; aporte 400 EUR por defecto |
+| N15 histórico | `V3_N15_FROZEN_20261210` / `1.0` | DCA75, núcleo AUTO obligatorio, `nasdaqFloorBps=1500`; aporte 400 EUR por defecto |
+| N15 actual | `V3_N15_DCA100` / `2.0` | Mismo motor cuantitativo; aportación completa según objetivo, sin reserva adicional |
 
-`contributionPolicyVersion=1.0`. Se permiten capital y aporte no negativos en céntimos seguros; los restantes parámetros financieros están congelados por `validateConfig`. AUTO explícito y ausencia de `corePolicy` se canonicalizan igual para mantener el hash de referencia. El hash es SHA-256 de la configuración validada y ordenada, **no** de precios, calendario, código ni modelo de ejecución. Registrar también revisiones de fuente, ventana, warmup, ejecución y calendario.
+La versión histórica conserva `contributionPolicyVersion=1.0` y `contributionRiskCapBps=7500`; DCA100 usa `contributionPolicyVersion=2.0` y `contributionRiskCapBps=10000`. Se permiten capital y aporte no negativos en céntimos seguros; los restantes parámetros financieros están congelados por `validateConfig`. AUTO explícito y ausencia de `corePolicy` se canonicalizan igual para mantener el hash de referencia. El hash es SHA-256 de la configuración validada y ordenada, **no** de precios, calendario, código ni modelo de ejecución. Registrar también revisiones de fuente, ventana, warmup, ejecución y calendario.
 
 `StrategyEngine` (selección de motor) y `BacktestStrategy` (política/comparador) no son intercambiables. `replay` no valida todas sus combinaciones: una etiqueta `V3_SIMPLE_75` con configuración N15 sigue calculando objetivos N15. Los consumidores deben construir comparaciones coherentes; véase [límites de investigación N15](NASDAQ15.md#límites-de-auditoría-y-evolución).
 
@@ -35,7 +36,7 @@ Las exportaciones públicas se consultan en los `index.ts` de [domain](../packag
 - `MoneyCents` es un alias de `number`, no un tipo nominal: las validaciones de ejecución son necesarias. Importes y posiciones: enteros seguros no negativos; pesos: enteros entre 0 y 10.000 bps y suma exacta 10.000.
 - Orden estable de activos: `WORLD, SP500, NASDAQ, CASH`. `allocateCents` usa mayores restos con aritmética intermedia `BigInt`; empates por ese orden. Conserva cada céntimo, incluso cerca de `MAX_SAFE_INTEGER`.
 - **Distinto orden para covarianza:** `WORLD, NASDAQ, SP500`. No usar el orden de `ASSETS` como orden de columnas.
-- `calculateContribution`: si `q=1-target.CASH/10000`, cada peso de riesgo nuevo es `w_i * min(1,0.75/q)` cuando `q>0`; el resto va a CASH. No fuerza 75 % de riesgo si las defensas exigen menos; no mantiene 25 % de todo el patrimonio como reserva.
+- `calculateContribution`: recibe el límite de la configuración. DCA75 escala cada peso de riesgo nuevo con `min(1,0.75/q)`; DCA100 usa directamente los pesos objetivo y no añade CASH. Las defensas siempre prevalecen. Ninguna mantiene una reserva permanente sobre todo el patrimonio.
 - El límite 75 % es previo al redondeo: para importes diminutos puede excederse en céntimos (1 céntimo, objetivo 100 % WORLD → 1 céntimo WORLD). No prometer un cap monetario estricto después de mayores restos.
 - `calculateSmartContribution` recibe posiciones **después** de incorporar el aporte a CASH; solo compra déficits, respeta el efectivo objetivo y usa el aporte como techo de gasto. No vende, no aplica cap75 y es comparador, no la política principal.
 - `buildTransferPlan` recibe posición proyectada ya resuelta, reparte patrimonio y empareja excedentes/déficits en orden estable. Conserva principal antes de costes, devuelve `ESTIMATED` y no conoce tránsito, broker ni cancelabilidad. `BLOCKED_PENDING`/`DATA_UNAVAILABLE` los decide la orquestación, no esta función.

@@ -1,10 +1,10 @@
 # V3 + Nasdaq 15 % — implementación y referencia congelada
 
-Reglas financieras revisadas al 10/12/2026 y conservadas en el corte estático. Este documento propio describe el código público de `V3_N15_FROZEN_20261210`; el documento normativo original permanece exclusivamente local, fuera de Git y sin atribuirle licencia MIT. Reglas comunes, redondeo, métricas y replay: [CONTRACTS.md](CONTRACTS.md). Guía personal: [GUIDED_OPERATIONS.md](GUIDED_OPERATIONS.md). Alcance de las comprobaciones: [VERIFICATION.md](VERIFICATION.md). Persistencia actual en navegador; no se necesita API, cuenta ni SQLite para estas herramientas.
+Reglas financieras comunes conservadas. `V3_N15_FROZEN_20261210` (`1.0`, DCA75) sigue disponible como referencia histórica; la estrategia actual es `V3_N15_DCA100` (`2.0`, DCA100). Solo cambia el reparto del dinero nuevo: 100 % según el objetivo, sin reserva monetaria adicional. Reglas comunes, redondeo, métricas y replay: [CONTRACTS.md](CONTRACTS.md). Persistencia actual en navegador; no se necesita API, cuenta ni SQLite.
 
 ## Identidad y cálculo del objetivo
 
-N15 es una configuración adicional, no una reescritura de V3 3.0 ni una política de núcleo fijo. [`NASDAQ15_CONFIG`](../packages/domain/src/config.ts) usa versión `1.0`, capital 5.000 EUR y aporte 400 EUR por defecto; `createStrategyConfig` permite cambiar capital/aporte, pero exige núcleo AUTO. La aplicación guarda cambios prospectivos con identidad y hash distintos.
+N15 es una configuración adicional, no una reescritura de V3 3.0 ni una política de núcleo fijo. `NASDAQ15_CONFIG` conserva `V3_N15_FROZEN_20261210`, versión `1.0`, DCA75. `NASDAQ15_DCA100_CONFIG` define `V3_N15_DCA100`, versión `2.0`, política de aportación `2.0` y límite `10000` bps. `createStrategyConfig('V3_N15')` crea la configuración actual; `replayNasdaq15Research` conserva explícitamente la configuración congelada. Ambas permiten capital/aporte configurables y exigen núcleo AUTO.
 
 El motor único [`decide`](../packages/domain/src/engine.ts) conserva escalones NDX, momentum, filtros, bloqueo y covarianza de V3. Después de filtros y escalado, traslada desde el núcleo disponible:
 
@@ -30,12 +30,35 @@ Durante señal pendiente, compra o liquidación, N15 mantiene su destino aceptad
 
 ## Aportes y monetario
 
-- DCA75 limita riesgo de dinero nuevo, no impone reserva permanente. En 400 EUR y objetivo 85/15, presupuesto previo a costes: 255 EUR núcleo, 45 Nasdaq, 100 monetario. Un rebalanceo usa todo el patrimonio y aportes.
+- **DCA100 actual:** todo el dinero nuevo se reparte según el objetivo vigente. En 400 EUR y objetivo 85/15: 340 EUR núcleo, 60 Nasdaq y 0 monetario. Si el objetivo incluye 25 % monetario por defensas, ese 25 % se mantiene; el bloqueo estructural dirige el 100 % al monetario. No hay reserva adicional.
+- **DCA75 histórico:** en 400 EUR y objetivo 85/15, presupuesto previo a costes: 255 EUR núcleo, 45 Nasdaq, 100 monetario. Solo se conserva para comparación y reproducción.
+- Un cambio de señal usa todo el patrimonio, incluido monetario. Actualizar la configuración no ejecuta un rebalanceo, no liquida monetario acumulado y no modifica planes u operaciones pendientes.
 - Con tránsito, el aporte ordinario N15 compra una sesión después del aporte, no cuatro sesiones adicionales; esa latencia adicional corresponde a rebalanceos. Si existe operación activa, el flujo permanece disponible para esa operativa.
 - El paquete usa `cashIndexEur` (Groupama Trésorerie IC) mediante unidades monetarias separadas de efectivo no invertido. CASH agregado puede contener ambos; el tránsito no cobra esa remuneración. Comprar/vender el proxy monetario paga los costes configurados.
 - Sin `cashIndexEur`, se conserva el modelo monetario al 0 %; no se inventa remuneración. La serie remunerada debe ser coherente durante toda la tenencia: la opcionalidad por fila no es una política de cambio de instrumento.
 - La apertura de riesgo se asigna sin comisión; si incluye monetario, `buyMoney` puede cobrar coste inicial. No describir toda apertura N15 como universalmente libre de costes.
 - El CSV original fija `monthlyFlowCents=40000` en sus marcadores. Si existe algún marcador, replay utiliza esos flujos en toda la historia, no el importe `--monthly`. El aporte es configurable para series ordinarias; modificar esa opción sobre el paquete no recalibra los flujos congelados.
+
+## Reproducción DCA100 — 12/12/2026
+
+Con `data/n15-research.json`, 6.955 sesiones (10/03/1999–30/10/2026), 5.000 EUR iniciales, 400 EUR mensuales, cuatro sesiones adicionales y 10 pb:
+
+| Métrica | DCA75 reproducido | DCA100 reproducido | Referencia DCA100 aportada |
+|---|---:|---:|---:|
+| CAGR | 11,2856 % | 11,4050 % | 11,49 % |
+| Drawdown diario máximo | −28,4047 % | −28,5785 % | −28,51 % |
+| Sharpe | 0,8102 | 0,8120 | 0,817 |
+| Calmar | 0,3973 | 0,3991 | 0,403 |
+| Patrimonio final | 1.250.607,96 EUR | 1.261.623,72 EUR | 1.268.817 EUR |
+
+Las señales emitidas son idénticas entre ambas ejecuciones. La diferencia con la referencia aportada no se ha corregido cambiando parámetros: las cifras originales ya documentadas de DCA75 también difieren de su tabla comparativa. Para considerar validada exactamente la referencia externa se necesita su modelo detallado de costes/ejecución y sus series; este resultado certifica únicamente el motor y el paquete local reproducidos aquí.
+
+```bash
+pnpm worker backtest --file data/n15-research.json --strategy V3_N15 \
+  --output reports/dca100 --monthly 400 --transit 4
+pnpm worker backtest --file data/n15-research.json --strategy V3_N15_FROZEN_20261210 \
+  --output reports/dca75-reference --monthly 400 --transit 4
+```
 
 ## Fuentes e importación de investigación
 

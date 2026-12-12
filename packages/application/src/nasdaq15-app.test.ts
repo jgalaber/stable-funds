@@ -12,11 +12,11 @@ describe('N15 portfolio application', () => {
     const service = new PortfolioService(repository, { now: () => new Date(`${session}T23:59:59Z`) });
     service.importRows(rows.slice(0, 256));
     const portfolio = service.createPortfolio({ id: 'n15', name: 'N15 test', mode: 'PAPER', startSession: session, strategy: 'V3_N15' });
-    expect(portfolio.config).toMatchObject({ strategyId: 'V3_N15_FROZEN_20261210', strategyVersion: '1.0', monthlyContributionCents: 40000, nasdaqFloorBps: 1500 });
+    expect(portfolio.config).toMatchObject({ strategyId: 'V3_N15_DCA100', strategyVersion: '2.0', contributionRiskCapBps: 10000, monthlyContributionCents: 40000, nasdaqFloorBps: 1500 });
     expect(service.runDaily('n15')).toEqual({ processed: 1, lastSession: session });
     expect(repository.latestSnapshot('n15')!.state.lastTarget).toEqual({ WORLD: 0, SP500: 8500, NASDAQ: 1500, CASH: 0 });
     expect(service.guidance('n15').amountCents).toBe(40000);
-    expect(service.guidance('n15').allocation).toEqual({ WORLD: 0, SP500: 25500, NASDAQ: 4500, CASH: 10000 });
+    expect(service.guidance('n15').allocation).toEqual({ WORLD: 0, SP500: 34000, NASDAQ: 6000, CASH: 0 });
   });
   it('rejects a fixed core instead of hiding an invalid strategy change', () => {
     const repository = new LocalRepository();

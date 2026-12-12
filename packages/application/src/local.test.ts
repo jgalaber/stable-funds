@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LocalBackup } from '@stable-funds/contracts/local';
-import { sha256 } from '@stable-funds/domain';
+import { NASDAQ15_CONFIG, sha256 } from '@stable-funds/domain';
+import { configHash } from '@stable-funds/backtest';
 import { LocalRepository } from '@stable-funds/infrastructure/local';
 import { createDataset, crosscheckNdx, parseFred, parseMsci, parseYahoo, type DatasetSource, type MarketDataset } from '@stable-funds/infrastructure/market';
 import { PortfolioService } from './index.js';
@@ -42,6 +43,29 @@ function capturedBackup(): LocalBackup {
 }
 
 describe('complete local JSON trust boundary', () => {
+  it('migrates only current N15 policy and preserves manual facts and pending transfers', () => {
+    const repository = new LocalRepository(), service = new PortfolioService(repository);
+    service.createPortfolio({ id: 'n15', name: 'N15', mode: 'MANUAL', strategy: 'V3_N15' });
+    const before = repository.exportBackup();
+    const config = { ...NASDAQ15_CONFIG, initialCapitalCents: before.portfolios[0]!.config.initialCapitalCents, monthlyContributionCents: before.portfolios[0]!.config.monthlyContributionCents };
+    const legacyHash = configHash(config);
+
+    service.recordLedgerEvent('n15', { idempotencyKey: 'contribution', type: 'CONTRIBUTION', effectiveAt: '2018-01-02', amountCents: 50000 });
+    service.recordLedgerEvent('n15', { idempotencyKey: 'pending', type: 'TRANSFER_REQUESTED', effectiveAt: '2018-01-03', amountCents: 10000, from: 'WORLD', to: 'NASDAQ' });
+    const pending = repository.ledger('n15').find(event => event.idempotencyKey === 'pending')!;
+    const old = JSON.parse(JSON.stringify(repository.exportBackup())) as LocalBackup;
+    old.portfolios[0]!.config = config; old.portfolios[0]!.configHash = legacyHash;
+    old.configurations[0]!.revisions[0]!.config = config; old.configurations[0]!.revisions[0]!.configHash = legacyHash;
+    const restored = restoreLocalBackup(old);
+    expect(restored.getPortfolio('n15')?.config.strategyId).toBe('V3_N15_DCA100');
+    expect(restored.ledger('n15')).toEqual(old.ledger);
+    expect(restored.getPortfolio('n15')?.config.initialCapitalCents).toBe(config.initialCapitalCents);
+    expect(pending.status).toBe('PENDING');
+    expect(restored.configurations('n15')).toHaveLength(1);
+    expect(restored.marketInputs()).toEqual(old.market);
+  });
+
+
   it('accepts a complete original capture while keeping unreconciled production data unavailable', () => {
     const backup = capturedBackup();
     expect(validateLocalBackup(backup)).toEqual(backup);

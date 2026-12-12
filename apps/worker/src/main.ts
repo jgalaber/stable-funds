@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname, join, extname } from 'node:path';
 import { downloadHistorical, appendHistoricalDataset, latestCompleteSession, exportDatasetJson, importDatasetJson, importDatasetCsv, validateMarketRows, parseNasdaq15Input, parseNasdaq15Dataset, exportNasdaq15Dataset, NASDAQ15_ARCHIVE_SHA256, type MarketDataset, type Nasdaq15ResearchDataset } from '@stable-funds/infrastructure/market';
-import { DEFAULT_CONFIG, createStrategyConfig, initialState } from '@stable-funds/domain';
+import { DEFAULT_CONFIG, NASDAQ15_CONFIG, createStrategyConfig, initialState } from '@stable-funds/domain';
 import { replay, compareStrategies, exportBacktestJson, exportBacktestCsv, exportExecutionsCsv, exportComparisonCsv, auditReferences, auditNasdaq15Parity } from '@stable-funds/backtest';
 import type { BacktestStrategy, MarketRow } from '@stable-funds/contracts';
 
@@ -19,7 +19,8 @@ pnpm worker backtest --file dataset.json|dataset.csv|paquete.zip --strategy STRA
   [--monthly EUR] [--transit 0|2|4|7] [--warmup STRICT|RESEARCH_PERMISSIVE]
   [--start YYYY-MM-DD] [--end YYYY-MM-DD]
 
-STRATEGY: V3_SIMPLE_75, V3_SMART, V3_NO_FLOWS, V3_N15, CONTROL_50_50,
+STRATEGY: V3_SIMPLE_75, V3_SMART, V3_NO_FLOWS, V3_N15 (DCA100),
+          V3_N15_FROZEN_20261210 (DCA75), CONTROL_50_50,
           WORLD_BH, SP500_BH, NASDAQ_BH.
 Download consulta proveedores reales y escribe MarketDataset con procedencia; no publica nada.
 REJECT es la política NDX por defecto. REPORT y World pre-2001 son investigación, no señales operativas.
@@ -125,17 +126,20 @@ async function main(): Promise<void> {
     return;
   }
   const strategy = required(values.strategy, '--strategy') as BacktestStrategy;
-  if (!['V3_SIMPLE_75', 'V3_SMART', 'V3_NO_FLOWS', 'V3_N15', 'CONTROL_50_50', 'WORLD_BH', 'SP500_BH', 'NASDAQ_BH'].includes(strategy)) throw new Error('Invalid --strategy; see pnpm worker help');
-  const transit = Number(values.transit ?? (strategy === 'V3_N15' ? '4' : '0'));
+  if (!['V3_SIMPLE_75', 'V3_SMART', 'V3_NO_FLOWS', 'V3_N15', 'V3_N15_FROZEN_20261210', 'CONTROL_50_50', 'WORLD_BH', 'SP500_BH', 'NASDAQ_BH'].includes(strategy)) throw new Error('Invalid --strategy; see pnpm worker help');
+  const n15Engine = strategy === 'V3_N15' || strategy === 'V3_N15_FROZEN_20261210';
+  const transit = Number(values.transit ?? (n15Engine ? '4' : '0'));
   if (![0, 2, 4, 7].includes(transit)) throw new Error('--transit must be 0, 2, 4 or 7 sessions');
-  const warmup = values.warmup ?? (strategy === 'V3_N15' && n15 ? 'RESEARCH_PERMISSIVE' : 'STRICT');
+  const warmup = values.warmup ?? (n15Engine && n15 ? 'RESEARCH_PERMISSIVE' : 'STRICT');
   if (warmup !== 'STRICT' && warmup !== 'RESEARCH_PERMISSIVE') throw new Error('--warmup must be STRICT or RESEARCH_PERMISSIVE');
-  const config = strategy === 'V3_N15'
-    ? createStrategyConfig('V3_N15', DEFAULT_CONFIG.initialCapitalCents, euros(values.monthly, '400'))
+  const config = n15Engine
+    ? strategy === 'V3_N15_FROZEN_20261210'
+      ? { ...NASDAQ15_CONFIG, monthlyContributionCents: euros(values.monthly, '400') }
+      : createStrategyConfig('V3_N15', DEFAULT_CONFIG.initialCapitalCents, euros(values.monthly, '400'))
     : createStrategyConfig('V3_BALANCED', DEFAULT_CONFIG.initialCapitalCents, euros(values.monthly));
   const options = { config, execution: { additionalTransitSessions: transit as 0 | 2 | 4 | 7, feeBps: transit === 0 ? 0 : 10 }, warmup,
     start: values.start, end: values.end, initialState: { ...initialState(), athUsd: dataset?.initialAthUsd ?? n15?.initialAthUsd ?? 0 },
-    ...(strategy === 'V3_N15' && n15 ? { frozenTargets: n15.expectedTargets } : {}),
+    ...(n15Engine && n15 ? { frozenTargets: n15.expectedTargets } : {}),
   } as const;
   const simulated = replay(rows, { ...options, strategy });
   const result = { ...simulated, warnings: [...simulated.warnings, ...(dataset?.warnings ?? [])] };

@@ -43,6 +43,19 @@ describe('AllocationService', () => {
 });
 
 describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
+  it('allocates 100% of new V3 money to target weights and no extra cash in normal markets', () => {
+    const service = engine(initialGlobalState(), evaluation({ WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 }));
+    const state = service.exportBackup();
+    expect(state.config.v3.strategyId).toBe('V3_N15_DCA100');
+    service.createMonthlyPlan('2026-01');
+    const planned = service.exportBackup();
+    expect(operation(planned, 'V3', 'WORLD').targetCents).toBe(51000);
+    expect(operation(planned, 'V3', 'NASDAQ').targetCents).toBe(9000);
+    expect(planned.operations.some(item => item.block === 'V3' && item.asset === 'CASH')).toBe(false);
+    expect(planned.plans[0]!.totalCents).toBe(100000);
+  });
+
+
   it('derives one intact V3 core allocation without splitting it or adding another 15%', () => {
     const service = engine();
     const plan = service.createMonthlyPlan('2026-01');

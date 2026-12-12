@@ -6,7 +6,8 @@ La sección «Ejecución observada» registra únicamente lo ejercitado en esta 
 
 | Comprobación | Resultado observado |
 |---|---|
-| `pnpm test` | 255 pruebas aprobadas en 24 archivos; incluye saldos iniciales por instrumento, aportaciones independientes, actualización de valoración, persistencia y restauración |
+| `pnpm test` | 261 pruebas aprobadas en 24 archivos; DCA100, defensas, escalones, céntimos, migración persistente y conservación de operaciones |
+| Backtest DCA100 | CLI con paquete original: 6.955 sesiones (10/03/1999–30/10/2026), 5.000 EUR/400 EUR mensuales, tránsito 4 y 10 pb; CAGR 11,4050 %, drawdown −28,5785 %, Sharpe 0,8120, Calmar 0,3991, final 1.261.623,72 EUR; señales idénticas a DCA75. [Detalle y diferencia externa](NASDAQ15.md#reproducción-dca100--12122026) |
 | Comparación N15 corregida | Web y CLI con RESEARCH_PERMISSIVE: estrategia 1.001.351,22 EUR, World 574.501,13 EUR y S&P 500 808.194,70 EUR; etiqueta principal V3 + Nasdaq 15 % |
 | Aportes directos en navegador | Inversión de 2.170 EUR registró 3 aportes directos: Nasdaq 813,75, MSCI World 813,75 y monetario 542,50; otra aportación manual de 600 EUR fue directa a S&P 500, sin traspasos, y persistió |
 | Revisión histórica con carteras | Reproducción con 6.128 sesiones ajustadas: mantener no cambió datos; aceptar reemplazó mercado/procedencia y conservó los 5 movimientos tras recargar |

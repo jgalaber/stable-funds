@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import type { WeightsBps } from '@stable-funds/contracts';
+import type { LocalBackup } from '@stable-funds/contracts/local';
+import { NASDAQ15_CONFIG } from '@stable-funds/domain';
+import { configHash } from '@stable-funds/backtest';
 import type { GlobalState, V3Evaluation } from '@stable-funds/global';
 import { BrowserWorkspace } from './browser.js';
 import { GlobalWorkspace, type GlobalBackup } from './global.js';
@@ -31,6 +34,32 @@ beforeEach(() => vi.stubGlobal('indexedDB', new IDBFactory()));
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('GlobalWorkspace persistence', () => {
+  it('migrates only the current policy while preserving plans, submitted operations and holdings', async () => {
+    const workspace = await GlobalWorkspace.open({ now: NOW, evaluation: () => ({ ...evaluation('2026-12-10', { WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 }), executionNotBefore: '2026-12-11' }) });
+    await workspace.mutate(service => {
+      service.createMonthlyPlan('2026-12');
+      const world = service.exportBackup().operations.find(operation => operation.asset === 'WORLD')!;
+      service.submitOperation(world.id, { amountCents: 1000, effectiveAt: '2026-12-11' });
+      service.recordHolding({ instrumentId: 'world-myinvestor', kind: 'OPENING', investedCents: 50000, valueCents: 60000, effectiveAt: '2026-12-10' });
+    });
+    const before = state(workspace);
+    const legacyConfig = { ...NASDAQ15_CONFIG, initialCapitalCents: before.config.v3.initialCapitalCents, monthlyContributionCents: before.config.v3.monthlyContributionCents };
+    await workspace.importJson(JSON.stringify({ ...before, format: 'stable-funds-global', version: 1, exportedAt: NOW().toISOString(), config: { ...before.config, v3: legacyConfig } }));
+    const migrated = await GlobalWorkspace.open({ now: NOW });
+    const after = state(migrated);
+    expect(after.config.v3).toMatchObject({ strategyId: 'V3_N15_DCA100', strategyVersion: '2.0', contributionRiskCapBps: 10000 });
+    expect(after.plans).toEqual(before.plans);
+    expect(after.operations).toEqual(before.operations);
+    expect(after.holdingRecords).toEqual(before.holdingRecords);
+    expect(after.valuations).toEqual(before.valuations);
+    expect(after.stockReserveCents).toBe(before.stockReserveCents);
+    const globalRevision = JSON.parse((await BrowserWorkspace.open()).exportJson()) as LocalBackup;
+    expect(globalRevision.portfolios.find(portfolio => portfolio.id === 'GLOBAL_PORTFOLIO_V1')?.configHash).toBe(configHash(after.config.v3));
+    const reopened = await GlobalWorkspace.open({ now: NOW });
+    expect(state(reopened)).toEqual(after);
+  });
+
+
   it('round-trips an opening baseline covering existing monthly executions', async () => {
     const options = { now: () => new Date('2026-12-15T12:00:00Z'), evaluation: () => evaluation('2026-12-10', { WORLD: 10000, SP500: 0, NASDAQ: 0, CASH: 0 }) };
     const workspace = await GlobalWorkspace.open(options);

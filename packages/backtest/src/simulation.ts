@@ -1,6 +1,6 @@
 import { sha256 } from '@stable-funds/domain';
 import { ASSETS, type BacktestOptions, type BacktestResult, type BacktestStrategy, type Decision, type ExecutionModel, type MarketRow, type MarketSnapshot, type NavPoint, type PositionsCents, type StrategyConfig, type StrategyState, type WeightsBps } from '@stable-funds/contracts';
-import { allocateCents, calculateContribution, calculateMetrics, calculateSmartContribution, createStrategyConfig, decide, initialState, isNasdaq15Config, sma, validateConfig, validateWeights } from '@stable-funds/domain';
+import { allocateCents, calculateContribution, calculateMetrics, calculateSmartContribution, createStrategyConfig, decide, initialState, isNasdaq15Config, isNasdaq15Dca100Config, sma, validateConfig, validateWeights } from '@stable-funds/domain';
 import { buildSnapshots } from '@stable-funds/infrastructure/market';
 
 const RISK = ['WORLD', 'SP500', 'NASDAQ'] as const;
@@ -74,7 +74,8 @@ export function replay(rows: readonly MarketRow[], options: ReplayOptions): Simu
   validateConfig(options.config);
   const g = options.execution.additionalTransitSessions;
   if (![0, 2, 4, 7].includes(g) || options.execution.feeBps !== (g === 0 ? 0 : 10)) throw new Error('Execution model is frozen: ideal 0 bps, or 2/4/7 additional sessions at 10 bps');
-  if (!COMPARISON_STRATEGIES.includes(options.strategy)) throw new Error('Unknown backtest strategy');
+  if (![...COMPARISON_STRATEGIES, 'V3_N15_FROZEN_20261210'].includes(options.strategy)) throw new Error('Unknown backtest strategy');
+  if (options.strategy === 'V3_N15_FROZEN_20261210' && isNasdaq15Dca100Config(options.config)) throw new Error('Frozen N15 replay requires frozen N15 configuration');
   if (rows.length === 0) throw new Error('Replay requires market rows');
   if (options.start) requireDate(options.start, 'start');
   if (options.end) requireDate(options.end, 'end');
@@ -333,7 +334,7 @@ export function replay(rows: readonly MarketRow[], options: ReplayOptions): Simu
       pendingSignal = { signalSession: snapshot.session, target: { ...target }, due: currentIndex + 1 };
     }
     if (externalFlow > 0 && !changed && !executedRebalance && !purchase && !pendingSignal) {
-      const allocation = options.strategy === 'V3_SIMPLE_75' || options.strategy === 'V3_N15'
+      const allocation = options.strategy === 'V3_SIMPLE_75' || isNasdaq15Config(config) && !isNasdaq15Dca100Config(config)
         ? calculateContribution(externalFlow, target, config.contributionRiskCapBps)
         : options.strategy === 'V3_SMART'
           ? calculateSmartContribution(externalFlow, positions(), target)
@@ -371,7 +372,7 @@ export function replay(rows: readonly MarketRow[], options: ReplayOptions): Simu
     ...(pendingSignal || purchase || settlements.length ? ['Window ends with pending execution or settlement; terminal equity includes transit once and does not assume liquidation.'] : []),
   ];
   return {
-    strategy: options.strategy, configHash: configHash(configAt(first)), sourceRevisions: [...new Set(history.map(row => `${row.source}:${row.sourceRevision}`))].sort(),
+    strategy: options.strategy === 'V3_N15_FROZEN_20261210' ? 'V3_N15' : options.strategy, configHash: configHash(configAt(first)), sourceRevisions: [...new Set(history.map(row => `${row.source}:${row.sourceRevision}`))].sort(),
     execution: { ...options.execution }, warmup: options.warmup, configuration: configAt(first), configSchedule: schedule,
     synthetic: history.some(row => row.synthetic), sessions: nav.length, contributionCount, signalCount: signals.length,
     nav, metrics: calculateMetrics(nav), finalState: state, signals, executions, totalCostsCents: totalCosts, turnoverCents: turnover,

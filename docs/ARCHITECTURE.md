@@ -29,6 +29,8 @@ La copia autoritativa `LocalBackup` guarda carteras, revisiones de configuració
 
 La interfaz pública usa únicamente el libro global. `MarketStore` conserva `BrowserWorkspace` como frontera del mercado y sus auditorías, sin exponer pantallas ni gestión de carteras antiguas. Los datos personales antiguos permanecen almacenados, pero no se migran ni borran automáticamente. La copia global `stable-funds-global` incluye `holdingRecords` opcionales (saldo inicial, aportación independiente y valoración por instrumento), además de instrumentos, planes y ejecuciones; no incluye mercado. Las copias anteriores sin ese campo siguen siendo válidas. Las valoraciones no incrementan el coste; las ejecuciones cubiertas por un saldo inicial no se vuelven a sumar.
 
+La configuración global actual es `V3_N15_DCA100`/`2.0`. Al abrir una instalación con `V3_N15_FROZEN_20261210`, la aplicación actualiza únicamente la configuración y añade su revisión/hash en la misma transacción IndexedDB. Conserva planes, operaciones enviadas/pendientes, saldos, libro y mercado; no invoca rebalanceo, liquidación de monetario ni reset del estado cuantitativo. La referencia `V3_N15_FROZEN_20261210` permanece validada y disponible para backtest histórico.
+
 ## Flujo y confianza
 
 1. Una herramienta local descarga proveedores reales o el usuario obtiene un dataset con procedencia.

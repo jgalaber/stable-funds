@@ -1,5 +1,5 @@
-import { ASSETS, type AllocationDto, type ContributionPreviewDto, type CorePolicy, type DataStatus, type GuidanceDto, type GuidedConfirmationInput, type GuidedConfirmationResult, type LedgerEditInput, type LedgerInput, type MarketRow, type NavPoint, type Page, type PerformanceDto, type PlanDto, type Portfolio, type PortfolioConfigInput, type PositionsCents, type SignalDto, type StrategyConfig, type SummaryDto, type WeightsBps, type StrategyEngine } from '@stable-funds/contracts';
-import { DEFAULT_CONFIG, createStrategyConfig, isNasdaq15Config, allocateCents, calculateContribution, buildTransferPlan, calculateMetrics, decide, initialState, buildGuidance, sha256 } from '@stable-funds/domain';
+import { ASSETS, NASDAQ15_DCA100_STRATEGY_ID, NASDAQ15_STRATEGY_ID, type AllocationDto, type ContributionPreviewDto, type CorePolicy, type DataStatus, type GuidanceDto, type GuidedConfirmationInput, type GuidedConfirmationResult, type LedgerEditInput, type LedgerInput, type MarketRow, type NavPoint, type Page, type PerformanceDto, type PlanDto, type Portfolio, type PortfolioConfigInput, type PositionsCents, type SignalDto, type StrategyConfig, type SummaryDto, type WeightsBps, type StrategyEngine } from '@stable-funds/contracts';
+import { DEFAULT_CONFIG, createStrategyConfig, isNasdaq15Config, isNasdaq15Dca100Config, allocateCents, calculateContribution, buildTransferPlan, calculateMetrics, decide, initialState, buildGuidance, sha256 } from '@stable-funds/domain';
 import { replay as simulate, configHash } from '@stable-funds/backtest';
 import type { ConfigurationRevision, DatasetAudit, LedgerRecord, Repository, StoredRun, StoredSnapshot } from '@stable-funds/contracts/repository';
 import { GLOBAL_PORTFOLIO_ID } from '@stable-funds/global';
@@ -111,7 +111,7 @@ export class PortfolioService {
     const portfolio = this.portfolio(id), target = this.repository.latestSnapshot(id)?.state.lastTarget ?? null;
     const manual = portfolio.mode === 'MANUAL' ? this.manualPosition(id) : null;
     const available = !!target && (!manual || !!manual.positions && manual.asOf === this.repository.latestSnapshot(id)?.session && !manual.pending);
-    return {amountCents:portfolio.config.monthlyContributionCents,allocation:available ? calculateContribution(portfolio.config.monthlyContributionCents,target!,portfolio.config.contributionRiskCapBps) : null,target,policy:'DCA_SIMPLE_75',available,reason:available ? null : 'No complete valuation and strategy target available',nextSession:this.repository.latestSnapshot(id) ? this.repository.nextContributionSession(this.repository.latestSnapshot(id)!.session) : null};
+    return {amountCents:portfolio.config.monthlyContributionCents,allocation:available ? calculateContribution(portfolio.config.monthlyContributionCents,target!,portfolio.config.contributionRiskCapBps) : null,target,policy:isNasdaq15Dca100Config(portfolio.config) ? 'DCA100' : 'DCA_SIMPLE_75',available,reason:available ? null : 'No complete valuation and strategy target available',nextSession:this.repository.latestSnapshot(id) ? this.repository.nextContributionSession(this.repository.latestSnapshot(id)!.session) : null};
   }
   private globalStrategy(portfolio: Portfolio): GlobalStrategy {
     const rows = this.repository.marketRows(), revisions = this.repository.configurations(portfolio.id), audits = this.repository.datasetAudits();
@@ -255,7 +255,7 @@ export class PortfolioService {
       const seed = {...initialState(),athUsd:Math.max(0,...this.repository.datasetAudits().filter(audit => audit.firstSession === rows[0]!.session).map(audit => audit.initialAthUsd ?? 0))};
       const run = (strategy: 'V3_SIMPLE_75' | PerformanceDto['comparators'][number]['strategy']) => {
         const n15 = isNasdaq15Config(portfolio.config);
-        const result = simulate(rows,{strategy,execution:n15 ? {additionalTransitSessions:4,feeBps:10} : {additionalTransitSessions:0,feeBps:0},config:portfolio.config,warmup:'RESEARCH_PERMISSIVE',initialState:seed});
+        const result = simulate(rows,{strategy:n15 && portfolio.config.strategyId === NASDAQ15_DCA100_STRATEGY_ID && strategy === 'V3_N15' ? 'V3_N15_FROZEN_20261210' : strategy,execution:n15 ? {additionalTransitSessions:4,feeBps:10} : {additionalTransitSessions:0,feeBps:0},config:portfolio.config,warmup:'RESEARCH_PERMISSIVE',initialState:seed});
         const nav = this.windowNav(result.nav,range);
         return {strategy,nav,metrics:calculateMetrics(nav)};
       };

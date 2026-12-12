@@ -1,4 +1,4 @@
-import { NASDAQ15_STRATEGY_ID, type CorePolicy, type StrategyConfig, type StrategyEngine } from '@stable-funds/contracts';
+import { NASDAQ15_DCA100_STRATEGY_ID, NASDAQ15_STRATEGY_ID, type CorePolicy, type StrategyConfig, type StrategyEngine } from '@stable-funds/contracts';
 import { assertMoney } from './money.js';
 
 export const DEFAULT_CONFIG: StrategyConfig = Object.freeze({
@@ -23,7 +23,15 @@ export const NASDAQ15_CONFIG: StrategyConfig = Object.freeze({
   nasdaqFloorBps: 1500,
 });
 
-export const isNasdaq15Config = (config: StrategyConfig): boolean => config.strategyId === NASDAQ15_STRATEGY_ID;
+export const NASDAQ15_DCA100_CONFIG: StrategyConfig = Object.freeze({
+  ...NASDAQ15_CONFIG,
+  strategyId: NASDAQ15_DCA100_STRATEGY_ID,
+  strategyVersion: '2.0', contributionPolicyVersion: '2.0',
+  contributionRiskCapBps: 10000,
+});
+
+export const isNasdaq15Config = (config: StrategyConfig): boolean => config.strategyId === NASDAQ15_STRATEGY_ID || config.strategyId === NASDAQ15_DCA100_STRATEGY_ID;
+export const isNasdaq15Dca100Config = (config: StrategyConfig): boolean => config.strategyId === NASDAQ15_DCA100_STRATEGY_ID;
 
 export function createStrategyConfig(
   engine: StrategyEngine = 'V3_BALANCED',
@@ -33,7 +41,7 @@ export function createStrategyConfig(
 ): StrategyConfig {
   if (engine === 'V3_N15') {
     if (corePolicy !== 'AUTO') throw new RangeError('V3_N15 uses the frozen monthly momentum core');
-    return validateConfig({ ...NASDAQ15_CONFIG, initialCapitalCents, monthlyContributionCents: monthlyContributionCents ?? NASDAQ15_CONFIG.monthlyContributionCents });
+    return validateConfig({ ...NASDAQ15_DCA100_CONFIG, initialCapitalCents, monthlyContributionCents: monthlyContributionCents ?? NASDAQ15_DCA100_CONFIG.monthlyContributionCents });
   }
   if (engine !== 'V3_BALANCED') throw new RangeError('Unknown strategy engine');
   const fixed = corePolicy !== 'AUTO';
@@ -53,16 +61,17 @@ export function validateConfig(config: StrategyConfig): StrategyConfig {
   assertMoney(config.monthlyContributionCents, 'monthlyContributionCents');
 
   if (isNasdaq15Config(config)) {
-    if (config.strategyVersion !== '1.0' || config.nasdaqFloorBps !== 1500 || (config.corePolicy ?? 'AUTO') !== 'AUTO') throw new RangeError('Invalid V3_N15 identity or core policy');
+    const base = isNasdaq15Dca100Config(config) ? NASDAQ15_DCA100_CONFIG : NASDAQ15_CONFIG;
+    if (config.strategyVersion !== base.strategyVersion || config.contributionPolicyVersion !== base.contributionPolicyVersion || config.contributionRiskCapBps !== base.contributionRiskCapBps || config.nasdaqFloorBps !== 1500 || (config.corePolicy ?? 'AUTO') !== 'AUTO') throw new RangeError('Invalid V3_N15 identity, contribution policy or core policy');
     for (const key of Object.keys(DEFAULT_CONFIG) as (keyof StrategyConfig)[]) {
-      if (key === 'strategyId' || key === 'strategyVersion' || key === 'initialCapitalCents' || key === 'monthlyContributionCents') continue;
+      if (key === 'strategyId' || key === 'strategyVersion' || key === 'contributionPolicyVersion' || key === 'contributionRiskCapBps' || key === 'initialCapitalCents' || key === 'monthlyContributionCents') continue;
       const expected = DEFAULT_CONFIG[key], value = config[key];
       const equal = Array.isArray(expected)
         ? Array.isArray(value) && value.length === expected.length && expected.every((item, index) => item === value[index])
         : value === expected;
       if (!equal) throw new RangeError(`Frozen V3_N15 parameter: ${key}`);
     }
-    return Object.freeze({ ...NASDAQ15_CONFIG, initialCapitalCents: config.initialCapitalCents, monthlyContributionCents: config.monthlyContributionCents });
+    return Object.freeze({ ...base, initialCapitalCents: config.initialCapitalCents, monthlyContributionCents: config.monthlyContributionCents });
   }
 
   if (config.nasdaqFloorBps !== undefined) throw new RangeError('Nasdaq floor is exclusive to V3_N15');

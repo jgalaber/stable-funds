@@ -1,5 +1,6 @@
 import { ASSETS, type GuidanceDto, type Portfolio, type PositionsCents, type SignalDto, type StrategyState, type WeightsBps } from '@stable-funds/contracts';
 import { allocateCents, buildTransferPlan, calculateContribution } from './money.js';
+import { isNasdaq15Dca100Config } from './config.js';
 
 export interface GuidanceFacts {
   portfolio: Portfolio; asOf: string | null; target: WeightsBps | null; state: StrategyState | null;
@@ -33,5 +34,6 @@ export function buildGuidance(facts: GuidanceFacts): GuidanceDto {
   }
   if (!facts.dueSession || portfolio.config.monthlyContributionCents === 0) return {...base,instructions:[record],reasons:['NO_NEW_TARGET']};
   const allocation = calculateContribution(portfolio.config.monthlyContributionCents,target,portfolio.config.contributionRiskCapBps);
-  return {...base,kind:'DCA',title:'Preparar la aportación mensual',explanation:'Solo dinero nuevo: máximo 75 % de riesgo, conservando el núcleo seleccionado, los escalones y todas las defensas V3. No rebalancear por deriva.',executionNotBefore:facts.dueSession > facts.executionNotBefore ? facts.dueSession : facts.executionNotBefore,amountCents:portfolio.config.monthlyContributionCents,allocation,instructions:[`Aportación prevista para la sesión ${facts.dueSession}; el reparto se confirma tras el último cierre conocido y no antes de ${facts.dueSession > facts.executionNotBefore ? facts.dueSession : facts.executionNotBefore}.`,...allocationInstructions(allocation),record],reasons:['DCA_SIMPLE_75']};
+  const dca100 = isNasdaq15Dca100Config(portfolio.config);
+  return {...base,kind:'DCA',title:'Preparar la aportación mensual',explanation:dca100 ? 'Solo dinero nuevo: 100 % distribuido según el objetivo, sin reserva monetaria adicional. Todas las defensas V3 prevalecen. No rebalancear por deriva.' : 'Solo dinero nuevo: máximo 75 % de riesgo, conservando el núcleo seleccionado, los escalones y todas las defensas V3. No rebalancear por deriva.',executionNotBefore:facts.dueSession > facts.executionNotBefore ? facts.dueSession : facts.executionNotBefore,amountCents:portfolio.config.monthlyContributionCents,allocation,instructions:[`Aportación prevista para la sesión ${facts.dueSession}; el reparto se confirma tras el último cierre conocido y no antes de ${facts.dueSession > facts.executionNotBefore ? facts.dueSession : facts.executionNotBefore}.`,...allocationInstructions(allocation),record],reasons:[dca100 ? 'DCA100' : 'DCA_SIMPLE_75']};
 }

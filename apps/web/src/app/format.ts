@@ -34,7 +34,7 @@ export const assets: readonly Asset[] = ['WORLD', 'SP500', 'NASDAQ', 'CASH'];
 export const assetNames: Record<Asset, string> = { WORLD: 'MSCI World', SP500: 'S&P 500', NASDAQ: 'Nasdaq 100', CASH: 'Monetario EUR' };
 export const corePolicyNames: Record<CorePolicy, string> = { AUTO: 'Automático · momentum World / S&P 500', WORLD: 'Fijo · MSCI World', SP500: 'Fijo · S&P 500' };
 export const strategyNames: Record<BacktestStrategy, string> = {
-  V3_SIMPLE_75: 'V3 · Aportación 75/25', V3_SMART: 'V3 · DCA inteligente', V3_NO_FLOWS: 'V3 · Sin aportaciones', V3_N15: 'V3 + Nasdaq 15 % · Investigación', CONTROL_50_50: 'Control 50/50 + MM200', WORLD_BH: 'World · Buy & hold', SP500_BH: 'S&P 500 · Buy & hold', NASDAQ_BH: 'Nasdaq · Buy & hold',
+  V3_SIMPLE_75: 'V3 · Aportación 75/25', V3_SMART: 'V3 · DCA inteligente', V3_NO_FLOWS: 'V3 · Sin aportaciones', V3_N15: 'V3 + Nasdaq 15 % · DCA100', V3_N15_FROZEN_20261210: 'V3 + Nasdaq 15 % · DCA75 histórico', CONTROL_50_50: 'Control 50/50 + MM200', WORLD_BH: 'World · Buy & hold', SP500_BH: 'S&P 500 · Buy & hold', NASDAQ_BH: 'Nasdaq · Buy & hold',
 };
 export function euroInput(value: number): string { return euroInputFormat.format(value / 100); }
 export function cents(value: string | number): number | null {
