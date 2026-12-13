@@ -1,3 +1,4 @@
+import { BitcoinComponent } from './bitcoin';
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -9,10 +10,11 @@ import type { Problem } from './store';
 
 @Component({
   selector: 'app-global-holdings', standalone: true,
-  imports: [FormsModule, RouterLink, ConfirmDialogComponent, DayPipe, MoneyPipe],
+  imports: [BitcoinComponent, FormsModule, RouterLink, ConfirmDialogComponent, DayPipe, MoneyPipe],
   template: `
     <header class="page-heading"><div><p class="eyebrow">REGISTRO PERSONAL</p><h1>Mi cartera</h1><p>Lo que tiene invertido, fondo a fondo. Importes declarados por usted, sin estimar precios ni rentabilidades.</p></div><a routerLink="/instrumentos" class="text-link">Configurar instrumentos →</a></header>
     @if (store.dashboard().error; as error) { <p class="notice danger" role="alert">{{ error }}</p> }
+    <app-bitcoin />
     @if (!hasHoldings()) {
     <section class="panel" aria-labelledby="holdings-start-title">
       <p class="eyebrow">SU PUNTO DE PARTIDA</p><h2 id="holdings-start-title">Empiece por lo que ya tiene</h2>

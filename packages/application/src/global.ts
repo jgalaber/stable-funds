@@ -1,5 +1,5 @@
 import type { StrategyConfig } from '@stable-funds/contracts';
-import type { ExecutionInput, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState, GlobalValuation, HoldingInput, HoldingRecord, Instrument, InstrumentInput, MonthlyPlan, ProjectionPoint, ProjectionScenario, RebalanceProposal } from '@stable-funds/global';
+import type { BitcoinSaleInput, ExecutionInput, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState, GlobalValuation, HoldingInput, HoldingRecord, Instrument, InstrumentInput, MonthlyPlan, ProjectionPoint, ProjectionScenario, RebalanceProposal } from '@stable-funds/global';
 import { GlobalPortfolioEngine, GLOBAL_PORTFOLIO_ID } from '@stable-funds/global';
 import { V9_CONFIG } from '@stable-funds/domain';
 import { configHash } from '@stable-funds/backtest';
@@ -56,6 +56,8 @@ export class GlobalPortfolioService {
   confirmOperation(id: string, input: ExecutionInput): GlobalOperation { return this.change(engine => engine.confirmOperation(id, input)); }
   cancelOperation(id: string, reason: string): GlobalOperation { return this.change(engine => engine.cancelOperation(id, reason)); }
   failOperation(id: string, reason: string): GlobalOperation { return this.change(engine => engine.failOperation(id, reason)); }
+  recordBitcoinSale(input: BitcoinSaleInput): void { this.change(engine => engine.recordBitcoinSale(input)); }
+  prepareBitcoin(id: string): void { this.change(engine => engine.prepareBitcoin(id)); }
   recordHolding(input: HoldingInput): HoldingRecord { return this.change(engine => engine.recordHolding(input)); }
   recordValuation(input: { block: GlobalBlock; amountCents: number; effectiveAt: string }): GlobalValuation { return this.change(engine => engine.recordValuation(input)); }
   annualReview(year?: number): RebalanceProposal { return this.engine().annualReview(year); }

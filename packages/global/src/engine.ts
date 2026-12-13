@@ -1,3 +1,4 @@
+import { bitcoinReview, prepareBitcoin, recordBitcoinSale, validateBitcoin } from './bitcoin.js';
 import type { StrategyConfig } from '@stable-funds/contracts';
 import { AllocationService } from './allocation.js';
 import { initialGlobalState } from './config.js';
@@ -8,7 +9,7 @@ import { MonthlyPlanService } from './monthly-plan.js';
 import { ProjectionService } from './projection.js';
 import { RebalancingService } from './rebalancing.js';
 import type {
-  ExecutionInput, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState, HoldingInput, HoldingRecord,
+  BitcoinSaleInput, ExecutionInput, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState, HoldingInput, HoldingRecord,
   GlobalValuation, Instrument, InstrumentInput, MonthlyPlan, ProjectionPoint, ProjectionScenario, RebalanceProposal,
 } from './types.js';
 import { assertCents, assertMonth, copy } from './utils.js';
@@ -43,6 +44,7 @@ export class GlobalPortfolioEngine {
     if (state.config.v3.monthlyContributionCents !== this.allocation.v3Budget(state.config)) throw new RangeError('V3 budget must be exactly 60% of the global monthly total');
     this.now = options.now ?? (() => new Date());
     this.current = copy({ ...state, holdingRecords: state.holdingRecords ?? [] });
+    validateBitcoin(this.current, this.now().toISOString().slice(0, 10));
     validateHoldingRecords(this.current, this.now().toISOString().slice(0, 10));
     this.evaluation = options.evaluation;
     this.performance = options.performance;
@@ -77,7 +79,11 @@ export class GlobalPortfolioEngine {
 
   saveInstrument(input: InstrumentInput): Instrument {
     const saved = new InstrumentRegistry(this.current.instruments).save(input);
-    this.current = { ...this.current, instruments: saved.instruments };
+    const operations = this.current.operations.map(op => op.bitcoinSaleId && !op.instrumentId && op.asset === saved.instrument.asset
+      ? { ...op, instrumentId: saved.instrument.id, type: saved.instrument.kind === 'FUND' ? 'SUBSCRIPTION' as const : 'PURCHASE' as const } : op);
+    const next = { ...this.current, instruments: saved.instruments, operations };
+    validateBitcoin(next, this.now().toISOString().slice(0, 10));
+    this.current = next;
     return { ...saved.instrument };
   }
   setStockHandled(month: string, handled: boolean): void {
@@ -92,6 +98,7 @@ export class GlobalPortfolioEngine {
     const operations = plan ? this.current.operations.filter(operation => operation.planId === plan.id) : [];
     const performanceSeries = typeof this.performance === 'function' ? this.performance(this.state) : this.performance;
     return {
+      bitcoin: copy(bitcoinReview(this.current, this.now().toISOString().slice(0, 10))),
       config: this.getConfig(), plan: copy(plan), operations: copy(operations),
       holdings: instrumentHoldings(this.current),
       valuations: this.rebalancing.valuations(this.current),
@@ -156,6 +163,16 @@ export class GlobalPortfolioEngine {
     return this.transition(id, operation => this.ledger.fail(operation, reason));
   }
 
+  recordBitcoinSale(input: BitcoinSaleInput): void {
+    const next = recordBitcoinSale(this.current, input, this.evaluate(), this.now);
+    validateBitcoin(next, this.now().toISOString().slice(0, 10));
+    this.current = next;
+  }
+
+  prepareBitcoin(id: string): void {
+    this.current = prepareBitcoin(this.current, id, this.evaluate(), this.now);
+  }
+
   recordHolding(input: HoldingInput): HoldingRecord {
     const recorded = recordHolding(this.current, input, this.now);
     this.current = recorded.state;
@@ -205,11 +222,13 @@ export class GlobalPortfolioEngine {
     const index = this.current.operations.findIndex(operation => operation.id === id);
     if (index < 0) throw new Error(`Global operation not found: ${id}`);
     const previous = this.current.operations[index]!;
+    if (previous.bitcoinSale || (previous.bitcoinSaleId && previous.status === 'SETTLED')) throw new Error('Esta operación ya está liquidada.');
     const operation = change(previous);
     if (operation === previous) return copy(previous);
     const operations = [...this.current.operations];
     operations[index] = operation;
     let next: GlobalState = { ...this.current, operations };
+    if (operation.bitcoinSaleId) validateBitcoin(next, this.now().toISOString().slice(0, 10));
     if (operation.planId) next = this.plans.refresh(next, operation.planId);
     this.current = next;
     return copy(operation);

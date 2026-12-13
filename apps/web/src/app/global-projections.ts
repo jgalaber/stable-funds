@@ -37,7 +37,11 @@ export class GlobalProjectionsComponent {
     if (currentValueCents !== null) return composition(contributedCents, currentValueCents);
     const known = this.dashboard().holdings.filter(h => h.valueCents !== null);
     if (!known.length) return null;
-    return composition(known.reduce((sum, h) => sum + h.investedCents, 0), known.reduce((sum, h) => sum + h.valueCents!, 0));
+    const { sales, cashCents } = this.dashboard().bitcoin;
+    // Keep realized proceeds in the partial view without counting V9 purchases as new deposits.
+    const basis = known.reduce((sum, h) => sum + h.investedCents, 0)
+      + sales.reduce((sum, sale) => sum + sale.costCents - (sale.netCents - sale.pendingCents), 0);
+    return composition(Math.max(0, basis), known.reduce((sum, h) => sum + h.valueCents!, cashCents));
   });
   readonly draft = signal<Partial<Record<keyof ProjectionScenario, string>>>({});
   readonly monthly = signal<string | null>(null);

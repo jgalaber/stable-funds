@@ -1,5 +1,5 @@
 import type { GlobalAsset, GlobalBlock, GlobalState, Instrument, OperationStatus, OperationType } from '@stable-funds/global';
-import { AllocationService, GLOBAL_PORTFOLIO_ID, GLOBAL_WEIGHTS_BPS, InstrumentRegistry, validateHoldingRecords } from '@stable-funds/global';
+import { AllocationService, GLOBAL_PORTFOLIO_ID, GLOBAL_WEIGHTS_BPS, InstrumentRegistry, validateBitcoin, validateHoldingRecords } from '@stable-funds/global';
 import { NASDAQ15_DCA100_CONFIG, V9_CONFIG, validateConfig } from '@stable-funds/domain';
 import type { StrategyConfig } from '@stable-funds/contracts';
 import { NASDAQ15_STRATEGY_ID } from '@stable-funds/contracts';
@@ -83,7 +83,9 @@ export function validateGlobalState(value: unknown, today = new Date().toISOStri
   const operationIds = new Set<string>(), executionIds = new Set<string>();
   const operationReferences = new Map<string, { planId: string | null; supersededBy: string | null }>();
   for (const value of list(state.operations, 'operations')) {
-    const operation = object(value, ['id', 'planId', 'block', 'asset', 'instrumentId', 'type', 'status', 'targetCents', 'executedCents', 'remainingCents', 'reservedCents', 'notBefore', 'signalSession', 'settlementDue', 'reason', 'createdAt', 'updatedAt', 'executions', 'supersededBy', 'failureReason'], ['originAsset', 'originCents']);
+    const operation = object(value, ['id', 'planId', 'block', 'asset', 'instrumentId', 'type', 'status', 'targetCents', 'executedCents', 'remainingCents', 'reservedCents', 'notBefore', 'signalSession', 'settlementDue', 'reason', 'createdAt', 'updatedAt', 'executions', 'supersededBy', 'failureReason'], ['originAsset', 'originCents', 'bitcoinSale', 'bitcoinSaleId']);
+    if (operation.bitcoinSale !== undefined) object(operation.bitcoinSale, ['costCents', 'taxReserveCents']);
+    if (operation.bitcoinSaleId !== undefined) text(operation.bitcoinSaleId, 'bitcoinSaleId');
     const id = operation.id, planId = operation.planId, supersededBy = operation.supersededBy;
     unique(operationIds, id);
     if (planId !== null) text(planId, 'planId', 80);
@@ -143,7 +145,10 @@ export function validateGlobalState(value: unknown, today = new Date().toISOStri
   for (const [id, { planId }] of operationReferences) if (planId !== null && !referencedOperations.has(id)) throw new Error('Operación ausente de su plan');
   const valuationIds = new Set<string>();
   for (const value of list(state.valuations, 'valuations')) {
-    const valuation = object(value, ['id', 'block', 'amountCents', 'effectiveAt', 'createdAt']);
+    const valuation = object(value, ['id', 'block', 'amountCents', 'effectiveAt', 'createdAt'], ['coveredBitcoinIds']);
+    if (valuation.coveredBitcoinIds !== undefined) {
+      for (const id of list(valuation.coveredBitcoinIds, 'coveredBitcoinIds')) if (typeof id !== 'string' || !executionIds.has(id)) throw new Error('Ejecución de bitcoin inexistente');
+    }
     unique(valuationIds, valuation.id);
     if (!BLOCKS.includes(valuation.block as GlobalBlock)) throw new Error('Bloque de valoración inválido');
     cents(valuation.amountCents, 'valuation.amountCents'); date(valuation.effectiveAt); instant(valuation.createdAt);
@@ -155,6 +160,7 @@ export function validateGlobalState(value: unknown, today = new Date().toISOStri
     instant(holding.createdAt);
     list(holding.coveredExecutionIds, 'coveredExecutionIds').forEach(id => text(id, 'execution ID', 200));
   }
+  validateBitcoin(state as unknown as GlobalState, today);
   validateHoldingRecords({ ...(state as unknown as GlobalState), holdingRecords: holdingRecords as unknown as NonNullable<GlobalState['holdingRecords']> }, today);
   cents(state.stockReserveCents, 'stockReserveCents');
   const projection = object(state.projection, ['pessimistic', 'median', 'optimistic']);

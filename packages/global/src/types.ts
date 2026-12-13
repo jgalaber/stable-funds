@@ -38,7 +38,13 @@ export interface InstrumentHolding {
   instrumentId: string; investedCents: number; valueCents: number | null; effectiveAt: string | null;
 }
 
+export interface BitcoinSaleInput {
+  instrumentId: string; effectiveAt: string; grossCents: number; costCents: number; feesCents: number; taxReserveCents: number;
+}
+
 export interface GlobalOperation {
+  bitcoinSale?: Pick<BitcoinSaleInput, 'costCents' | 'taxReserveCents'>;
+  bitcoinSaleId?: string;
   id: string; planId: string | null; block: GlobalBlock; asset: GlobalAsset;
   instrumentId: string | null; type: OperationType; status: OperationStatus;
   targetCents: number; executedCents: number; remainingCents: number; reservedCents: number;
@@ -58,7 +64,7 @@ export interface BlockValuation {
   block: GlobalBlock; valueCents: number | null; asOf: string | null;
   targetBps: number; actualBps: number | null; targetCents: number | null; deviationCents: number | null;
 }
-export interface GlobalValuation { id: string; block: GlobalBlock; amountCents: number; effectiveAt: string; createdAt: string }
+export interface GlobalValuation { coveredBitcoinIds?: readonly string[]; id: string; block: GlobalBlock; amountCents: number; effectiveAt: string; createdAt: string }
 
 export interface RebalanceOperationPreview {
   block: GlobalBlock; type: OperationType; asset: GlobalAsset; instrumentId: string | null;
@@ -91,6 +97,7 @@ export interface GlobalPerformance {
 }
 
 export interface GlobalDashboard {
+  bitcoin: ReturnType<typeof import('./bitcoin.js').bitcoinReview>;
   config: GlobalConfig; plan: MonthlyPlan | null; operations: readonly GlobalOperation[];
   holdings: readonly InstrumentHolding[];
   valuations: readonly BlockValuation[]; performance: GlobalPerformance;

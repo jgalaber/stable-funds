@@ -1,3 +1,4 @@
+export { saleAmounts, validateBitcoin } from './bitcoin.js';
 export { AllocationService, apportion } from './allocation.js';
 export { DEFAULT_GLOBAL_CONFIG, DEFAULT_INSTRUMENTS, GLOBAL_WEIGHTS_BPS, initialGlobalState } from './config.js';
 export { GlobalPortfolioEngine, type GlobalPortfolioEngineOptions } from './engine.js';

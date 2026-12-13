@@ -1,3 +1,4 @@
+import { bitcoinCash } from './bitcoin.js';
 import { ASSETS } from '@stable-funds/contracts';
 import { buildTransferPlan } from '@stable-funds/domain';
 import { apportion } from './allocation.js';
@@ -82,11 +83,29 @@ export class RebalancingService {
     if (missing.length) {
       return { year, valuations, operations: [], contributionAlternativeCents: null, available: false, reason: `Missing valuations: ${missing.join(', ')}` };
     }
+    // Bitcoin surplus is managed separately. Include its earmarked cash in V9 and
+    // balance the other blocks only against each other, keeping their relative weights.
+    const cash = bitcoinCash(state);
+    const total = valuations.reduce((sum, item) => sum + item.valueCents!, cash);
+    const bitcoin = valuations.find(item => item.block === 'BITCOIN')!.valueCents!;
+    const targets = apportion(total, state.config.weightsBps, GLOBAL_BLOCKS);
+    if (bitcoin > targets.BITCOIN) {
+      const remaining = total - bitcoin;
+      const weight = 10000 - state.config.weightsBps.BITCOIN;
+      let assigned = 0;
+      for (const block of ['GOLD', 'HEALTHCARE', 'STOCK'] as const) {
+        targets[block] = Math.floor(remaining / weight) * state.config.weightsBps[block]
+          + Math.floor((remaining % weight) * state.config.weightsBps[block] / weight);
+        assigned += targets[block];
+      }
+      targets.V3 = remaining - assigned;
+      targets.BITCOIN = bitcoin;
+    }
     const registry = new InstrumentRegistry(state.instruments);
     const operations: RebalanceOperationPreview[] = [];
     const unavailable: string[] = [];
     for (const valuation of valuations) {
-      const amount = valuation.deviationCents!;
+      const amount = valuation.valueCents! + (valuation.block === 'V3' ? cash : 0) - targets[valuation.block];
       if (amount === 0) continue;
       const selected = blockAsset(valuation.block, registry);
       if (selected.asset === null || selected.instrumentId === null && amount > 0) {

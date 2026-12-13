@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { GlobalWorkspace } from '@stable-funds/application/global';
-import type { ExecutionInput, GlobalBlock, GlobalDashboard, HoldingInput, Instrument, InstrumentInput, ProjectionScenario } from '@stable-funds/global';
+import type { BitcoinSaleInput, ExecutionInput, GlobalBlock, GlobalDashboard, HoldingInput, Instrument, InstrumentInput, ProjectionScenario } from '@stable-funds/global';
 import { errorMessage, type Resource } from './store';
 
 const empty = <T>(): Resource<T> => ({ data: null, loading: false, error: null });
@@ -66,6 +66,12 @@ export class GlobalStore {
       if (plan) service.refreshPlan(plan.id);
       return saved;
     }, 'Instrumento guardado y pasos pendientes actualizados. Los pasos enviados o ejecutados no han cambiado.');
+  }
+  recordBitcoinSale(input: BitcoinSaleInput): Promise<boolean> {
+    return this.run(service => service.recordBitcoinSale(input), 'Venta registrada. El neto queda pendiente de reinversión en V9.');
+  }
+  prepareBitcoin(id: string): Promise<boolean> {
+    return this.run(service => service.prepareBitcoin(id), 'Reparto de V9 preparado. No se ha enviado ninguna orden.');
   }
   recordHolding(input: HoldingInput): Promise<boolean> {
     return this.run(service => service.recordHolding(input), 'Registro de cartera guardado. No se ha enviado ninguna orden.');

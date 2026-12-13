@@ -1,3 +1,4 @@
+import { bitcoinCash } from './bitcoin.js';
 import { calculateMetrics } from '@stable-funds/domain';
 import type { NavPoint } from '@stable-funds/contracts';
 import { blockHoldingValues, declaredContributedCents } from './holdings.js';
@@ -54,7 +55,7 @@ export class PortfolioValuationService {
     const contributedCents = declaredContributedCents(state) + state.plans.reduce((sum, plan) => sum + (arrived.has(plan.id) ? plan.totalCents : plan.executedCents), 0);
     assertCents(contributedCents, 'contributedCents');
     // Only remainders of arrived plans are already contributed cash; annual sales are still inside block valuations.
-    const pendingCents = state.operations.filter(operation => operation.planId !== null && arrived.has(operation.planId)).reduce((sum, operation) => sum + activeRemaining(operation), 0);
+    const pendingCents = bitcoinCash(state) + state.operations.filter(operation => operation.planId !== null && arrived.has(operation.planId)).reduce((sum, operation) => sum + activeRemaining(operation), 0);
     assertCents(pendingCents, 'pendingCents');
     const reservedStockCents = state.plans.reduce((sum, plan) => sum + (arrived.has(plan.id) ? plan.reservedStockCents : 0), 0);
     assertCents(reservedStockCents, 'reservedStockCents');
@@ -77,11 +78,14 @@ export class PortfolioValuationService {
     assertCents(input.amountCents, 'amountCents');
     assertDate(input.effectiveAt, 'effectiveAt');
     if (input.effectiveAt > this.now().toISOString().slice(0, 10)) throw new RangeError('Valuation cannot be future dated');
-    const identical = state.valuations.find(valuation => valuation.block === input.block && valuation.effectiveAt === input.effectiveAt && valuation.amountCents === input.amountCents);
+    const coveredBitcoinIds = state.operations.filter(op => op.block === input.block && (op.bitcoinSale || op.bitcoinSaleId))
+      .flatMap(op => op.executions.filter(e => e.effectiveAt === input.effectiveAt).map(e => e.id));
+    const identical = state.valuations.find(valuation => valuation.block === input.block && valuation.effectiveAt === input.effectiveAt && valuation.amountCents === input.amountCents && (valuation.coveredBitcoinIds?.length ?? 0) === coveredBitcoinIds.length);
     if (identical) return { state, valuation: identical };
     const base = `valuation:${input.block.toLowerCase()}:${input.effectiveAt}`;
     const count = state.valuations.filter(valuation => valuation.id === base || valuation.id.startsWith(`${base}:`)).length;
     const valuation: GlobalValuation = {
+      ...(coveredBitcoinIds.length ? { coveredBitcoinIds } : {}),
       id: count === 0 ? base : `${base}:${count + 1}`,
       block: input.block, amountCents: input.amountCents, effectiveAt: input.effectiveAt,
       createdAt: this.now().toISOString(),

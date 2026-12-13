@@ -1,3 +1,4 @@
+import { BitcoinComponent } from './bitcoin';
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -20,7 +21,7 @@ const coreAssets: Record<string, string> = { WORLD: 'World', SP500: 'S&P 500', N
 
 @Component({
   selector: 'app-global-overview', standalone: true,
-  imports: [FormsModule, RouterLink, DayPipe, MoneyPipe, QuantityPipe, RatioPipe, ResourceStateComponent, GlobalExecutionDialogComponent],
+  imports: [BitcoinComponent, FormsModule, RouterLink, DayPipe, MoneyPipe, QuantityPipe, RatioPipe, ResourceStateComponent, GlobalExecutionDialogComponent],
   template: `
     <header class="page-heading"><div><p class="eyebrow">PLAN GLOBAL MENSUAL</p><h1>Su plan, paso a paso</h1><p>Haga cada paso en su bróker y márquelo aquí. Nada se envía ni se ejecuta solo.</p></div><a routerLink="/instrumentos" class="button-link">Instrumentos y aportación</a></header>
     <app-resource-state [loading]="store.dashboard().loading" [error]="store.dashboard().error" />
@@ -32,6 +33,9 @@ const coreAssets: Record<string, string> = { WORLD: 'World', SP500: 'S&P 500', N
     @if (store.dashboard().data; as dashboard) {
       <div class="data-strip" [class.warning-strip]="dashboard.dataStatus !== 'CURRENT'" role="status"><span class="status-dot" aria-hidden="true"></span><strong>{{ statusLabels[dashboard.dataStatus] }}</strong><span>Última señal del motor: {{ dashboard.lastSignalSession | day }}</span></div>
 
+      @if (dashboard.bitcoin.suggestedCents || dashboard.bitcoin.cashCents || dashboard.bitcoin.valueCents && dashboard.bitcoin.missing.length) {
+        <app-bitcoin />
+      }
       @if (dashboard.plan; as plan) {
         <section class="plan-header" aria-labelledby="plan-progress-title">
           <div class="plan-header-text"><p class="eyebrow">PLAN DE {{ monthLabel(plan.month) }}</p><h2 id="plan-progress-title">{{ doneCount() }} de {{ totalCount() }} pasos hechos</h2><p>Ejecutado {{ plan.executedCents | money }} de {{ plan.totalCents | money }} · Pendiente {{ plan.pendingCents | money }}. «Enviado» no cuenta como hecho.</p>
@@ -147,6 +151,9 @@ export class GlobalOverviewComponent {
     const product = `${typeVerbs[operation.type] ?? 'Opere'} ${target} de ${instrument?.name ?? operation.asset}${instrument ? ` (ISIN ${instrument.isin})` : ''}`;
     const notes = operation.signalSession ? [`Señal del motor: ${dayText(operation.signalSession)}.`] : [];
     const pending = operation.status === 'PENDING';
+    if (operation.block === 'BITCOIN' && pending && dashboard.bitcoin.suggestedCents > 0) {
+      notes.push('Hay un aviso de venta de bitcoin. Revise el peso y las operaciones pendientes antes de efectuar esta compra mensual.');
+    }
     if (pending && operation.notBefore > this.today) notes.push(`Podrá marcarse a partir del ${dayText(operation.notBefore)}.`);
     return {
       ...base, title: this.title(operation), amountCents: operation.targetCents, status: operation.status as StepCard['status'], notes, ready: operation.notBefore <= this.today,

@@ -11,7 +11,7 @@
     <div><span>Capital de partida</span><strong>{{ starting() | money }}</strong></div>
     <div><span>Aportación mensual</span><strong>{{ sim ? (sim.monthly | money) : 'Revise los campos' }}</strong></div>
     @if (actual(); as a) {
-      <div><span>{{ partial ? 'Valor de posiciones registradas' : 'Patrimonio actual' }}</span><strong>{{ a.value | money }}</strong></div>
+      <div><span>{{ partial ? 'Posiciones registradas y neto pendiente' : 'Patrimonio actual' }}</span><strong>{{ a.value | money }}</strong></div>
       <div><span>{{ partial ? 'Resultado de esas posiciones' : 'Resultado actual' }}</span>
         <strong [class.negative]="a.difference < 0">{{ a.difference > 0 ? '+' : '' }}{{ a.difference | money }}</strong></div>
     }

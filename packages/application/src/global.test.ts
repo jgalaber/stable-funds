@@ -307,3 +307,26 @@ describe('GlobalWorkspace persistence', () => {
     expect(state(await GlobalWorkspace.open({ now: NOW }))).toEqual(previous);
   });
 });
+
+it('restores sales and linked V9 allocations without duplicating cash and rejects damaged backups', async () => {
+  const market = () => evaluation('2026-12-10', { WORLD: 5000, SP500: 0, NASDAQ: 5000, CASH: 0 });
+  const workspace = await GlobalWorkspace.open({ now: NOW, evaluation: market });
+  const effectiveAt = '2026-12-11', instrumentId = 'bitcoin-etp';
+  await workspace.mutate(service => {
+    service.recordHolding({ instrumentId, effectiveAt, kind: 'OPENING', investedCents: 4000, valueCents: 9000 });
+    service.recordBitcoinSale({ instrumentId, effectiveAt, grossCents: 5000, feesCents: 99, costCents: 2000, taxReserveCents: 500 });
+    service.recordValuation({ block: 'BITCOIN', effectiveAt, amountCents: 4000 });
+  });
+  const snapshot = workspace.exportJson();
+  const reopened = await GlobalWorkspace.open({ now: NOW, evaluation: market });
+  await reopened.importJson(snapshot);
+  const review = reopened.service.getDashboard().bitcoin;
+  expect(review).toMatchObject({ cashCents: 4401, valueCents: 4000 });
+  expect(review.sales[0]!.orders.map(o => o.targetCents)).toEqual([2201, 2200]);
+  for (const patch of [{ bitcoinSaleId: 'missing' }, { remainingCents: 1, targetCents: 1 }, { block: 'GOLD' }]) {
+    const bad = JSON.parse(snapshot);
+    Object.assign(bad.operations[1], patch);
+    await expect(reopened.importJson(JSON.stringify(bad))).rejects.toThrow();
+  }
+  expect(reopened.service.getDashboard().bitcoin).toEqual(review);
+});

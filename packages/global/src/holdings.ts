@@ -5,14 +5,15 @@ export function instrumentBlock(asset: string): GlobalBlock {
   return asset.startsWith('STOCK:') ? 'STOCK' : ['HEALTHCARE', 'GOLD', 'BITCOIN'].includes(asset) ? asset as GlobalBlock : 'V3';
 }
 
-interface Flow { instrumentId: string; block: GlobalBlock; amountCents: number; execution: ExecutionRecord; external: boolean }
+interface Flow { costDelta?: number; bitcoin?: boolean; instrumentId: string; block: GlobalBlock; amountCents: number; execution: ExecutionRecord; external: boolean }
 function executionFlows(state: GlobalState): Flow[] {
   const flows: Flow[] = [];
   for (const operation of state.operations) {
     if (!operation.instrumentId) continue;
     for (const execution of operation.executions) {
       const sale = operation.type === 'SALE' || operation.type === 'REDEMPTION';
-      flows.push({ instrumentId: operation.instrumentId, block: operation.block, amountCents: execution.amountCents * (sale ? -1 : 1), execution, external: operation.planId !== null && !sale && operation.type !== 'TRANSFER' });
+      flows.push({ costDelta: operation.bitcoinSale ? -operation.bitcoinSale.costCents : undefined,
+        bitcoin: !!(operation.bitcoinSale || operation.bitcoinSaleId), instrumentId: operation.instrumentId, block: operation.block, amountCents: execution.amountCents * (sale ? -1 : 1), execution, external: operation.planId !== null && !sale && operation.type !== 'TRANSFER' });
       if (operation.type === 'TRANSFER' && operation.originAsset) {
         const origin = state.instruments.find(instrument => instrument.asset === operation.originAsset);
         if (origin) flows.push({ instrumentId: origin.id, block: instrumentBlock(origin.asset), amountCents: -execution.amountCents, execution, external: false });
@@ -95,7 +96,7 @@ export function instrumentHoldings(state: GlobalState): InstrumentHolding[] {
     const snapshot = snapshots.at(-1);
     const ownFlows = flows.filter(flow => flow.instrumentId === instrument.id);
     const contributions = ordered.filter(record => record.kind === 'CONTRIBUTION');
-    const investedCents = (opening?.investedCents ?? 0) + contributions.reduce((sum, record) => sum + record.investedCents, 0) + ownFlows.filter(flow => !opening || afterSnapshot(flow.execution, opening)).reduce((sum, flow) => sum + flow.amountCents, 0);
+    const investedCents = (opening?.investedCents ?? 0) + contributions.reduce((sum, record) => sum + record.investedCents, 0) + ownFlows.filter(flow => !opening || afterSnapshot(flow.execution, opening)).reduce((sum, flow) => sum + (flow.costDelta ?? flow.amountCents), 0);
     if (!Number.isSafeInteger(investedCents)) throw new RangeError('Holding invested cents exceed safe range');
     const known = records.length > 0 || ownFlows.length > 0;
     const recordedValue = known ? (snapshot?.valueCents ?? 0) + contributions.filter(record => !snapshot || ordered.indexOf(record) > ordered.indexOf(snapshot)).reduce((sum, record) => sum + record.valueCents, 0) + ownFlows.filter(flow => !snapshot || afterSnapshot(flow.execution, snapshot)).reduce((sum, flow) => sum + flow.amountCents, 0) : null;
@@ -123,13 +124,16 @@ export function blockHoldingValues(state: GlobalState): Map<GlobalBlock, { amoun
     const own = holdings.filter(holding => instrumentBlock(state.instruments.find(instrument => instrument.id === holding.instrumentId)!.asset) === block && holding.valueCents !== null);
     const latest = state.valuations.filter(valuation => valuation.block === block).reduce<GlobalState['valuations'][number] | undefined>((previous, valuation) => !previous || valuation.effectiveAt > previous.effectiveAt || valuation.effectiveAt === previous.effectiveAt && valuation.createdAt >= previous.createdAt ? valuation : previous, undefined);
     const lastHoldingDate = own.map(holding => holding.effectiveAt!).sort().at(-1) ?? null;
+    // A same-day sale or reinvestment may have been recorded after the aggregate snapshot.
+    const delta = latest ? flows.filter(flow => flow.bitcoin && flow.block === block && flow.execution.effectiveAt === latest.effectiveAt &&
+      !latest.coveredBitcoinIds?.includes(flow.execution.id)).reduce((sum, flow) => sum + flow.amountCents, 0) : 0;
     // A block valuation is an alternative snapshot, never an additional position.
     if (latest && (!lastHoldingDate || latest.effectiveAt >= lastHoldingDate)) {
-      result.set(block, { amountCents: latest.amountCents, effectiveAt: latest.effectiveAt });
+      result.set(block, { amountCents: latest.amountCents + delta, effectiveAt: latest.effectiveAt });
     } else if (latest && !(state.holdingRecords ?? []).some(record => record.kind !== 'CONTRIBUTION' && instrumentBlock(state.instruments.find(instrument => instrument.id === record.instrumentId)!.asset) === block && record.effectiveAt > latest.effectiveAt)) {
       const executions = flows.filter(flow => flow.block === block && flow.execution.effectiveAt > latest.effectiveAt);
       const contributions = (state.holdingRecords ?? []).filter(record => record.kind === 'CONTRIBUTION' && record.effectiveAt > latest.effectiveAt && instrumentBlock(state.instruments.find(instrument => instrument.id === record.instrumentId)!.asset) === block);
-      result.set(block, { amountCents: latest.amountCents + executions.reduce((sum, flow) => sum + flow.amountCents, 0) + contributions.reduce((sum, record) => sum + record.valueCents, 0), effectiveAt: lastHoldingDate });
+      result.set(block, { amountCents: latest.amountCents + delta + executions.reduce((sum, flow) => sum + flow.amountCents, 0) + contributions.reduce((sum, record) => sum + record.valueCents, 0), effectiveAt: lastHoldingDate });
     } else if (own.length > 0) {
       result.set(block, { amountCents: own.reduce((sum, holding) => sum + holding.valueCents!, 0), effectiveAt: lastHoldingDate });
     }

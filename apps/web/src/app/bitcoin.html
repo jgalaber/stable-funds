@@ -1,0 +1,94 @@
+@let btc = review();
+<section class="panel" aria-labelledby="btc-title">
+  <div class="summary">
+    <div><p class="eyebrow">BITCOIN · OBJETIVO 2 %</p>
+      <h2 id="btc-title">{{ btc.weight === null ? 'Control de bitcoin' : 'Peso de bitcoin' }}
+        @if (btc.weight !== null) { <strong>{{ btc.weight | ratio }}</strong> }
+      </h2>
+    </div>
+    @if (positions().length) {
+      <button type="button" [class]="btc.suggestedCents ? 'primary' : 'secondary'" (click)="open()" [disabled]="store.busy()">Registrar venta de bitcoin</button>
+    } @else { <span class="hint">Para registrar una venta, indique primero su posición de bitcoin en <a routerLink="/cartera">Mi cartera</a>.</span> }
+  </div>
+  @if (btc.suggestedCents) {
+    <p class="notice" [class.danger]="btc.weight! >= 0.04" [class.warning]="btc.weight! < 0.04" role="alert">
+      <b>{{ btc.weight! >= 0.04 ? 'Alerta del 4 %.' : 'Umbral del 2,5 % alcanzado.' }}</b>
+      Venta orientativa de <b>{{ btc.suggestedCents | money }}</b> para volver al 2 % antes de gastos. Compruebe los saldos y las compras pendientes.
+    </p>
+  }
+  @if (btc.missing.length) {
+    <p class="hint">Falta valorar {{ missing() }} para calcular el peso. <a routerLink="/analisis">Actualizar bloques</a></p>
+  } @else {
+    <p class="hint">{{ btc.valueCents | money }} en bitcoin a {{ btc.asOf | day }} sobre {{ btc.baseCents | money }} sin stock picking, incluido el efectivo pendiente. Valoraciones desde {{ btc.oldest | day }}.</p>
+  }
+  <p class="hint">Se propone vender desde el 2,5 % y se avisa al 4 %. Depende de los saldos que registre. Sin seguimiento en tiempo real ni órdenes automáticas.</p>
+  @if (btc.cashCents) {
+    <h3>Pendiente para V9 · {{ btc.cashCents | money }}</h3>
+    <p class="hint">El neto ya está en cartera. Registre aquí cada compra cuando se ejecute, sin añadir otra aportación.</p>
+  }
+  @for (sale of btc.sales; track sale.id) {
+    @if (sale.pendingCents) {
+      <p class="hint">Venta del {{ sale.effectiveAt | day }} · {{ sale.pendingCents | money }} pendientes</p>
+      @for (order of sale.orders; track order.id) {
+        <div class="order">
+          <div><b>{{ names[order.asset] }} · {{ (order.remainingCents || order.executedCents) | money }}</b>
+            <small>@if (instrument(order.instrumentId); as fund) { {{ fund.name }} · {{ fund.entity }} · {{ fund.isin }} · } Desde {{ order.notBefore | day }} · Señal del {{ order.signalSession | day }}</small>
+          </div>
+          @if (!order.remainingCents) { <span class="badge">Reinvertido</span> }
+          @else if (!order.instrumentId) { <a routerLink="/instrumentos">Configurar instrumento</a> }
+          @else if (order.notBefore > today) { <span class="badge">Pendiente de fecha</span> }
+          @else { <button type="button" class="secondary" (click)="execution.open(order, 'confirm')" [disabled]="store.busy()">Registrar compra</button> }
+        </div>
+      } @empty {
+        @if (dashboard().dataStatus === 'CURRENT' && dashboard().evaluation?.target) {
+          <button type="button" class="secondary" (click)="store.prepareBitcoin(sale.id)" [disabled]="store.busy()">Preparar reinversión V9</button>
+        } @else { <a routerLink="/global/datos">Actualizar el mercado para calcular el reparto de V9</a> }
+      }
+    }
+  }
+  @if (btc.sales.length) {
+    <details><summary>Historial de ventas ({{ btc.sales.length }})</summary>
+      @for (sale of btc.sales; track sale.id) {
+        <p><b>{{ sale.effectiveAt | day }} · Venta por {{ sale.grossCents | money }}</b></p>
+        <p class="hint">Coste {{ sale.costCents | money }} · Comisión {{ sale.feesCents | money }} · Resultado {{ sale.gainCents | money }} · Reserva fiscal {{ sale.taxReserveCents | money }}</p>
+        <p>Neto {{ sale.netCents | money }} · Reinvertido en V9 {{ sale.netCents - sale.pendingCents | money }}</p>
+        @for (order of sale.orders; track order.id) {
+          @for (fill of order.executions; track fill.id) { <p class="hint">{{ fill.effectiveAt | day }} · {{ names[order.asset] }} · {{ fill.amountCents | money }}</p> }
+        }
+      }
+    </details>
+  }
+</section>
+<dialog #saleDialog class="dialog global-dialog" aria-labelledby="btc-form-title" (cancel)="store.busy() && $event.preventDefault()">
+  <h2 id="btc-form-title">Registrar venta de bitcoin</h2>
+  <p>Use el justificante de su bróker. La valoración debe reflejar el saldo anterior a la venta.</p>
+  <form (ngSubmit)="save()" #saleForm="ngForm">
+    <div class="field"><label for="btc-instrument">Instrumento</label><select id="btc-instrument" name="instrument" [(ngModel)]="instrumentId" required>
+      @for (item of positions(); track item.instrumentId) { <option [value]="item.instrumentId">{{ item.name }}</option> }
+    </select></div>
+    <p class="hint">Valor {{ position?.valueCents | money }} · Coste total {{ position?.investedCents | money }} · {{ position?.effectiveAt | day }}</p>
+    <div class="form-grid">
+      <div class="field"><label for="btc-date">Fecha efectiva</label><input id="btc-date" name="date" type="date" [(ngModel)]="date" [max]="today" required></div>
+      <div class="field"><label for="btc-gross">Venta bruta (€)</label><input id="btc-gross" name="gross" inputmode="decimal" [(ngModel)]="gross" required></div>
+      <div class="field"><label for="btc-cost">Coste de adquisición de la parte vendida (€)</label><input id="btc-cost" name="cost" inputmode="decimal" [(ngModel)]="cost" required></div>
+      <div class="field"><label for="btc-fees">Comisión de venta (€)</label><input id="btc-fees" name="fees" inputmode="decimal" [(ngModel)]="fees" required></div>
+      <div class="field"><label for="btc-reserve">Reserva para impuestos (€)</label><input id="btc-reserve" name="reserve" inputmode="decimal" [(ngModel)]="reserve" required></div>
+    </div>
+    <p class="hint">La reserva manual queda fuera del patrimonio invertible. La aplicación no calcula ni paga impuestos.</p>
+    @if (preview; as p) {
+      <dl class="amount-list" aria-live="polite">
+        <div><dt>Resultado antes de impuestos</dt><dd>{{ p.gainCents | money }}</dd></div>
+        <div><dt>Neto para V9</dt><dd class="gain">{{ p.netCents | money }}</dd></div>
+        @if (p.weight !== null) { <div><dt>Peso tras la venta</dt><dd>{{ p.weight | ratio }}</dd></div> }
+      </dl>
+      @if (p.netCents <= 0) { <p class="notice danger">El neto debe ser positivo.</p> }
+    } @else { <p class="hint">Complete los importes con un máximo de dos decimales para ver el neto.</p> }
+    <label class="ack"><input type="checkbox" name="confirmed" [(ngModel)]="confirmed" required>Confirmo que la venta ya se ha ejecutado y los importes son correctos.</label>
+    @if (error()) { <p class="notice danger" role="alert">{{ error() }}</p> }
+    <div class="dialog-actions">
+      <button type="button" class="secondary" (click)="saleDialog.close()" [disabled]="store.busy()">Cancelar</button>
+      <button type="submit" class="primary" [disabled]="store.busy() || saleForm.invalid || !confirmed || (preview?.netCents ?? 0) <= 0">Guardar venta</button>
+    </div>
+  </form>
+</dialog>
+<app-global-execution-dialog #execution />
