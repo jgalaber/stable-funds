@@ -7,6 +7,7 @@ export interface V3SignalDetail {
   volatility: number | null;
   correctionStage: StrategyState['correctionStage'];
   structuralLock: boolean;
+  nasdaqWeak?: boolean;
   selectedCore: Core;
   ndxCloseUsd: number;
   ndxSma200Usd: number;
@@ -15,7 +16,7 @@ export interface V3SignalDetail {
   configHash: string;
 }
 
-/** Operational V3 output supplied by the application adapter; core never evaluates the frozen engine. */
+/** Operational core output (V3 is the legacy storage key) supplied by the application adapter; core never evaluates the frozen engine. */
 export interface V3Evaluation {
   asOf: string | null;
   target: WeightsBps | null;

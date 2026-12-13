@@ -95,8 +95,8 @@ export class BrowserStorage {
       try {
         transaction.objectStore('global').put(state, 'state');
         if (personal) transaction.objectStore('personal').put(personal, 'inputs');
-        if (expectedRevision === 0 && !personal) {
-          transaction.objectStore('personal').put({ portfolios: [], configurations: [], ledger: [] }, 'inputs');
+        if (expectedRevision === 0) {
+          if (!personal) transaction.objectStore('personal').put({ portfolios: [], configurations: [], ledger: [] }, 'inputs');
           transaction.objectStore('market').put({ rows: [], audits: [] }, 'inputs');
         }
         transaction.objectStore('meta').put(expectedRevision + 1, 'revision');

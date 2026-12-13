@@ -10,7 +10,7 @@ import { DayPipe } from './format';
   imports: [ConfirmDialogComponent, DayPipe],
   template: `
     <header class="page-heading"><div><p class="eyebrow">DATOS Y COPIAS</p><h1>Sus datos, bajo su control</h1><p>Fondos, saldos, aportaciones y pasos se guardan en este navegador. Nada se sube al descargar una copia.</p></div></header>
-    <section class="panel"><h2>Datos de mercado</h2><p>Último cierre disponible: {{ market.status().data?.lastSession | day }}. Los precios de los índices sirven al motor V3; no sustituyen el valor real que usted registra para cada fondo.</p><div class="data-actions"><button class="primary" (click)="market.updateMarket()" [disabled]="disabled()">Actualizar mercado</button></div><div class="field data-file"><label for="market-file">Importar mercado con procedencia (JSON o CSV)</label><input id="market-file" type="file" accept=".json,.csv" (change)="importMarket($event)" [disabled]="disabled()"></div>
+    <section class="panel"><h2>Datos de mercado</h2><p>Último cierre disponible: {{ market.status().data?.lastSession | day }}. Los precios de los índices sirven al motor V9; no sustituyen el valor real que usted registra para cada fondo.</p><div class="data-actions"><button class="primary" (click)="market.updateMarket()" [disabled]="disabled()">Actualizar mercado</button></div><div class="field data-file"><label for="market-file">Importar mercado con procedencia (JSON o CSV)</label><input id="market-file" type="file" accept=".json,.csv" (change)="importMarket($event)" [disabled]="disabled()"></div>
       @if (market.notice()) { <p class="notice success" role="status">{{ market.notice() }}</p> }
       @if (market.error()) { <p class="notice warning" role="alert">{{ market.error() }}</p> }
     </section>

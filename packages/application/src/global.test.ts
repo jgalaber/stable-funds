@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import type { WeightsBps } from '@stable-funds/contracts';
 import type { LocalBackup } from '@stable-funds/contracts/local';
-import { NASDAQ15_CONFIG } from '@stable-funds/domain';
+import { NASDAQ15_CONFIG, NASDAQ15_DCA100_CONFIG, V9_CONFIG } from '@stable-funds/domain';
+import { BrowserStorage } from '@stable-funds/infrastructure/browser';
 import { configHash } from '@stable-funds/backtest';
 import type { GlobalState, V3Evaluation } from '@stable-funds/global';
 import { BrowserWorkspace } from './browser.js';
@@ -34,6 +35,37 @@ beforeEach(() => vi.stubGlobal('indexedDB', new IDBFactory()));
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('GlobalWorkspace persistence', () => {
+  it('restores a V3 DCA100 backup directly into an empty browser, without losing the market store', async () => {
+    const workspace = await GlobalWorkspace.open({ now: NOW });
+    const old = state(workspace);
+    const v3 = { ...NASDAQ15_DCA100_CONFIG, monthlyContributionCents: 60000 };
+    const backup = { ...old, format: 'stable-funds-global', version: 1, exportedAt: NOW().toISOString(), config: { ...old.config, v3 } };
+    await workspace.importJson(JSON.stringify(backup));
+    expect(state(workspace).config.v3).toEqual({ ...V9_CONFIG, monthlyContributionCents: 60000 });
+    expect(state(await GlobalWorkspace.open({ now: NOW }))).toEqual(state(workspace));
+    await BrowserWorkspace.open();
+    const before = workspace.exportJson();
+    await expect(workspace.importJson(JSON.stringify({ ...backup, config: { ...old.config, v3: { ...v3, nasdaqFloorBps: 5000 } } }))).rejects.toThrow();
+    expect(workspace.exportJson()).toBe(before);
+  });
+
+  it('upgrades persisted V3 DCA100 once, keeping the monthly budget and the other blocks intact', async () => {
+    const storage = await BrowserStorage.open();
+    const old = (await storage.loadGlobal()).global;
+    const v3 = { ...NASDAQ15_DCA100_CONFIG, monthlyContributionCents: 36000 };
+    const legacy = { ...old, stockHandledMonths: ['2026-11'], config: { ...old.config, v3, monthlyTotalCents: 60000 } };
+    await storage.commitGlobal(0, legacy);
+    const failure = abortGlobalWrites();
+    await expect(GlobalWorkspace.open({ now: NOW })).rejects.toThrow();
+    expect((await storage.loadGlobal()).global).toEqual(legacy);
+    failure.mockRestore();
+    const migrated = await GlobalWorkspace.open({ now: NOW });
+    expect(state(migrated)).toEqual({ ...legacy, config: { ...legacy.config, v3: { ...V9_CONFIG, monthlyContributionCents: 36000 } } });
+    const saved = await storage.loadGlobal();
+    await GlobalWorkspace.open({ now: NOW });
+    expect(await storage.loadGlobal()).toEqual(saved);
+  });
+
   it('migrates only the current policy while preserving plans, submitted operations and holdings', async () => {
     const workspace = await GlobalWorkspace.open({ now: NOW, evaluation: () => ({ ...evaluation('2026-12-10', { WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 }), executionNotBefore: '2026-12-11' }) });
     await workspace.mutate(service => {
@@ -47,7 +79,7 @@ describe('GlobalWorkspace persistence', () => {
     await workspace.importJson(JSON.stringify({ ...before, format: 'stable-funds-global', version: 1, exportedAt: NOW().toISOString(), config: { ...before.config, v3: legacyConfig } }));
     const migrated = await GlobalWorkspace.open({ now: NOW });
     const after = state(migrated);
-    expect(after.config.v3).toMatchObject({ strategyId: 'V3_N15_DCA100', strategyVersion: '2.0', contributionRiskCapBps: 10000 });
+    expect(after.config.v3).toMatchObject({ strategyId: 'V9_CONGELADA_2026-12-13', strategyVersion: '9.0', nasdaqFloorBps: 5000, contributionRiskCapBps: 10000 });
     expect(after.plans).toEqual(before.plans);
     expect(after.operations).toEqual(before.operations);
     expect(after.holdingRecords).toEqual(before.holdingRecords);

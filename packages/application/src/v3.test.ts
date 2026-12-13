@@ -31,7 +31,7 @@ describe('PortfolioService.evaluateV3', () => {
     expect(evaluation.target).not.toBeNull();
     expect(Object.values(evaluation.target!).reduce((sum, weight) => sum + weight, 0)).toBe(10000);
     expect(evaluation.signal).toMatchObject({ target: evaluation.target, configHash: configHash(DEFAULT_GLOBAL_CONFIG.v3) });
-    expect(evaluation.signalDetail).toMatchObject({ session: evaluation.signal!.session, target: evaluation.target!, configHash: configHash(DEFAULT_GLOBAL_CONFIG.v3), strategyId: 'V3_N15_DCA100', selectedCore: 'WORLD' });
+    expect(evaluation.signalDetail).toMatchObject({ session: evaluation.signal!.session, target: evaluation.target!, configHash: configHash(DEFAULT_GLOBAL_CONFIG.v3), strategyId: 'V9_CONGELADA_2026-12-13', selectedCore: 'WORLD' });
     expect(evaluation.signal!.session <= session).toBe(true);
     expect(evaluation.signal!.id).toContain('GLOBAL_PORTFOLIO_V1');
     expect(evaluation.executionNotBefore).toBe(repository.nextSession(evaluation.signal!.session));
@@ -44,5 +44,19 @@ describe('PortfolioService.evaluateV3', () => {
     later.setUTCDate(later.getUTCDate() + 45);
     const stale = new PortfolioService(repository, { now: () => later });
     expect(stale.evaluateV3(DEFAULT_GLOBAL_CONFIG.v3).dataStatus).toBe('STALE');
+  });
+});
+
+describe('V9 rolling high', () => {
+  it('expires the high precisely on the 757th close and resets the stage on the new rolling high', () => {
+    const rows = createSyntheticMarketRows({ sessions: 757, flat: true }).map((row, i) => ({
+      ...row, synthetic: false, ndxCloseUsd: i === 0 ? 100 : 75,
+    }));
+    const repo = new LocalRepository();
+    const service = new PortfolioService(repo, { now: () => new Date(rows.at(-1)!.session + 'T23:59:59Z') });
+    service.importRows(rows.slice(0, 756));
+    expect(service.evaluateV3(DEFAULT_GLOBAL_CONFIG.v3).signalDetail).toMatchObject({ ndxDrawdown: .25, correctionStage: 3 });
+    service.importRows(rows);
+    expect(service.evaluateV3(DEFAULT_GLOBAL_CONFIG.v3).signalDetail).toMatchObject({ ndxDrawdown: 0, correctionStage: 0 });
   });
 });

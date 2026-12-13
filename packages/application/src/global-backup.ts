@@ -1,6 +1,6 @@
 import type { GlobalAsset, GlobalBlock, GlobalState, Instrument, OperationStatus, OperationType } from '@stable-funds/global';
 import { AllocationService, GLOBAL_PORTFOLIO_ID, GLOBAL_WEIGHTS_BPS, InstrumentRegistry, validateHoldingRecords } from '@stable-funds/global';
-import { NASDAQ15_DCA100_CONFIG, NASDAQ15_CONFIG, validateConfig } from '@stable-funds/domain';
+import { NASDAQ15_DCA100_CONFIG, V9_CONFIG, validateConfig } from '@stable-funds/domain';
 import type { StrategyConfig } from '@stable-funds/contracts';
 import { NASDAQ15_STRATEGY_ID } from '@stable-funds/contracts';
 import { GlobalRepository } from '@stable-funds/infrastructure';
@@ -75,8 +75,8 @@ export function validateGlobalState(value: unknown, today = new Date().toISOStri
   const configuredWeights = blocks(config.weightsBps);
   for (const block of BLOCKS) if (configuredWeights[block] !== GLOBAL_WEIGHTS_BPS[block]) throw new Error('Los pesos globales están congelados');
   const v3 = validateConfig(config.v3 as StrategyConfig);
-  if (![NASDAQ15_STRATEGY_ID, NASDAQ15_DCA100_CONFIG.strategyId].includes(v3.strategyId)) throw new Error('Estrategia V3 global no compatible');
-  if (v3.monthlyContributionCents !== allocation.allocateMonthly(monthlyTotalCents).V3) throw new Error('La configuración V3 global no coincide con el 60% mensual');
+  if (![NASDAQ15_STRATEGY_ID, NASDAQ15_DCA100_CONFIG.strategyId, V9_CONFIG.strategyId].includes(v3.strategyId)) throw new Error('Estrategia del núcleo global no compatible');
+  if (v3.monthlyContributionCents !== allocation.allocateMonthly(monthlyTotalCents).V3) throw new Error('La configuración del núcleo global no coincide con el 60% mensual');
 
   const instruments = new InstrumentRegistry(list(state.instruments, 'instruments') as Instrument[]).instruments;
   const instrumentIds = new Set(instruments.map(instrument => instrument.id));

@@ -1,7 +1,7 @@
 import type { StrategyConfig } from '@stable-funds/contracts';
 import type { ExecutionInput, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState, GlobalValuation, HoldingInput, HoldingRecord, Instrument, InstrumentInput, MonthlyPlan, ProjectionPoint, ProjectionScenario, RebalanceProposal } from '@stable-funds/global';
 import { GlobalPortfolioEngine, GLOBAL_PORTFOLIO_ID } from '@stable-funds/global';
-import { NASDAQ15_CONFIG, NASDAQ15_DCA100_CONFIG } from '@stable-funds/domain';
+import { V9_CONFIG } from '@stable-funds/domain';
 import { configHash } from '@stable-funds/backtest';
 import { BrowserStorage, GlobalRepository, LocalRepository } from '@stable-funds/infrastructure';
 import { PortfolioService } from './index.js';
@@ -77,30 +77,41 @@ export class GlobalWorkspace {
   static async open(options: { now?: () => Date; evaluation?: (config: StrategyConfig) => V3Evaluation } = {}): Promise<GlobalWorkspace> {
     const storage = await BrowserStorage.open();
     const stored = await storage.loadGlobal();
-    const needsMigration = stored.global.config.v3.strategyId === NASDAQ15_CONFIG.strategyId;
     const now = options.now ?? (() => new Date());
     const repository = new GlobalRepository(validateGlobalState(stored.global, now().toISOString().slice(0, 10)));
     const v3Repository = new LocalRepository({ ...stored.personal, market: stored.market });
     const v3 = new PortfolioService(v3Repository, { now });
     const evaluation = options.evaluation ?? (config => v3.evaluateV3(config));
     const workspace = new GlobalWorkspace(storage, repository, v3Repository, now, stored.revision, evaluation);
-    if (needsMigration) {
-      const latest = await storage.loadGlobal();
-      const legacy = new LocalRepository({ ...latest.personal, market: latest.market });
-      const config = validateGlobalState(latest.global, now().toISOString().slice(0, 10)).config.v3;
-      const nextConfig = { ...NASDAQ15_DCA100_CONFIG, initialCapitalCents: config.initialCapitalCents, monthlyContributionCents: config.monthlyContributionCents };
-      repository.replaceWith(new GlobalRepository({ ...repository.state, config: { ...repository.state.config, v3: nextConfig } }));
-      workspace.service = new GlobalPortfolioService(repository, { now, evaluation });
-      const session = legacy.configurations(GLOBAL_PORTFOLIO_ID).length === 0 ? '0000-01-01' : legacy.latestSnapshot(GLOBAL_PORTFOLIO_ID)?.session ?? legacy.latestExpectedSession(now().toISOString()) ?? now().toISOString().slice(0, 10);
-      // Preserve derived manual state and transfer requests; replace only the configuration revision.
-      legacy.savePortfolio({ id: GLOBAL_PORTFOLIO_ID, name: 'Global portfolio V3', mode: 'MANUAL', config: nextConfig, configHash: configHash(nextConfig), createdAt: now().toISOString(), synthetic: false }, { config: nextConfig, configHash: configHash(nextConfig), effectiveSession: session, createdAt: now().toISOString() });
-      const personal = legacy.personalInputs();
-      const revision = await storage.commitGlobal(stored.revision, repository.state, personal);
-      workspace.revision = revision;
-      workspace.repository.replaceWith(new GlobalRepository(repository.state));
-      workspace.v3Repository.replaceWith(new LocalRepository({ ...personal, market: latest.market }));
+    if (repository.state.config.v3.strategyId !== V9_CONFIG.strategyId) {
+      await workspace.upgradeCore(repository, stored);
     }
     return workspace;
+  }
+
+  // Upgrade both legacy versions in one IndexedDB transaction. Keep the existing
+  // block keys, revisions, holdings, submitted operations and satellite weights.
+  private async upgradeCore(candidate: GlobalRepository, stored: Awaited<ReturnType<BrowserStorage['loadGlobal']>>, expected = stored.revision): Promise<void> {
+    const state = candidate.state;
+    const { initialCapitalCents, monthlyContributionCents } = state.config.v3;
+    const config = { ...V9_CONFIG, initialCapitalCents, monthlyContributionCents };
+    const next = new GlobalRepository({ ...state, config: { ...state.config, v3: config } });
+    const local = new LocalRepository({ ...stored.personal, market: stored.market });
+    const createdAt = this.now().toISOString();
+    const history = local.configurations(GLOBAL_PORTFOLIO_ID);
+    const digest = configHash(config);
+    if (history.at(-1)?.configHash !== digest) {
+      const latest = local.latestExpectedSession(createdAt);
+      const previous = history.at(-1);
+      const session = !previous ? '0000-01-01' : previous.effectiveSession >= latest
+        ? local.nextSession(previous.effectiveSession) : latest;
+      local.savePortfolio({ id: GLOBAL_PORTFOLIO_ID, name: 'Global portfolio V9', mode: 'MANUAL', config, configHash: digest, createdAt: local.getPortfolio(GLOBAL_PORTFOLIO_ID)?.createdAt ?? createdAt, synthetic: false },
+        { config, configHash: digest, effectiveSession: session, createdAt });
+    }
+    const revision = await this.storage.commitGlobal(expected, next.state, local.personalInputs());
+    this.repository.replaceWith(next);
+    this.v3Repository.replaceWith(local);
+    this.revision = revision;
   }
   private enqueue<T>(work: () => Promise<T>): Promise<T> {
     const result = this.queue.then(work);
@@ -128,6 +139,9 @@ export class GlobalWorkspace {
   importJson(text: string): Promise<void> {
     return this.enqueue(async () => {
       const candidate = restoreGlobalBackup(JSON.parse(text), this.now().toISOString().slice(0, 10));
+      if (candidate.state.config.v3.strategyId !== V9_CONFIG.strategyId) {
+        return this.upgradeCore(candidate, await this.storage.loadGlobal(), this.revision);
+      }
       await this.commit(candidate);
     });
   }
@@ -135,6 +149,7 @@ export class GlobalWorkspace {
     return this.enqueue(async () => {
       const stored = await this.storage.loadGlobal();
       const candidate = new GlobalRepository(validateGlobalState(stored.global, this.now().toISOString().slice(0, 10)));
+      if (candidate.state.config.v3.strategyId !== V9_CONFIG.strategyId) return this.upgradeCore(candidate, stored);
       const v3Candidate = new LocalRepository({ ...stored.personal, market: stored.market });
       this.repository.replaceWith(candidate);
       this.v3Repository.replaceWith(v3Candidate);

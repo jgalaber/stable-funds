@@ -55,7 +55,7 @@ export class MonthlyPlanService {
           .reduce((sum, operation) => sum + operation.targetCents, 0);
         const targetCents = Math.min(wanted.targetCents, Math.max(0, blockTargets.V3 - committedCents));
         if (targetCents === 0) continue;
-        constrained = targetCents === wanted.targetCents ? wanted : { ...wanted, targetCents, reason: 'Remaining V3 budget after submitted or executed commitments' };
+        constrained = targetCents === wanted.targetCents ? wanted : { ...wanted, targetCents, reason: 'Remaining core budget after submitted or executed commitments' };
       }
       const id = this.nextId(existing, planId, constrained);
       const replacement: GlobalOperation = {
@@ -131,7 +131,7 @@ export class MonthlyPlanService {
           block: 'V3', asset, instrumentId: instrument?.id ?? null,
           type: asset === 'CASH' ? 'SUBSCRIPTION' : instrument?.kind === 'FUND' ? 'SUBSCRIPTION' : 'PURCHASE',
           targetCents, notBefore, signalSession,
-          reason: instrument ? `V3_N15 monthly target ${currentTarget[asset]} bps` : `${asset} is not configured; pending without an executable order`,
+          reason: instrument ? `${state.config.v3.strategyId} monthly target ${currentTarget[asset]} bps` : `${asset} is not configured; pending without an executable order`,
         });
       }
     }

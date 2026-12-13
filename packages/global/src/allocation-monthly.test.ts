@@ -43,14 +43,14 @@ describe('AllocationService', () => {
 });
 
 describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
-  it('allocates 100% of new V3 money to target weights and no extra cash in normal markets', () => {
-    const service = engine(initialGlobalState(), evaluation({ WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 }));
+  it('allocates 100% of new V9 money to target weights and no extra cash in normal markets', () => {
+    const service = engine(initialGlobalState(), evaluation({ WORLD: 5000, SP500: 0, NASDAQ: 5000, CASH: 0 }));
     const state = service.exportBackup();
-    expect(state.config.v3.strategyId).toBe('V3_N15_DCA100');
+    expect(state.config.v3.strategyId).toBe('V9_CONGELADA_2026-12-13');
     service.createMonthlyPlan('2026-01');
     const planned = service.exportBackup();
-    expect(operation(planned, 'V3', 'WORLD').targetCents).toBe(51000);
-    expect(operation(planned, 'V3', 'NASDAQ').targetCents).toBe(9000);
+    expect(operation(planned, 'V3', 'WORLD').targetCents).toBe(30000);
+    expect(operation(planned, 'V3', 'NASDAQ').targetCents).toBe(30000);
     expect(planned.operations.some(item => item.block === 'V3' && item.asset === 'CASH')).toBe(false);
     expect(planned.plans[0]!.totalCents).toBe(100000);
   });

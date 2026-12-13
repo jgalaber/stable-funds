@@ -6,12 +6,15 @@ export type CorePolicy = 'AUTO' | Core;
 export type StrategyEngine = 'V3_BALANCED' | 'V3_N15';
 export const NASDAQ15_STRATEGY_ID = 'V3_N15_FROZEN_20261210' as const;
 export const NASDAQ15_DCA100_STRATEGY_ID = 'V3_N15_DCA100' as const;
+export const V9_STRATEGY_ID = 'V9_CONGELADA_2026-12-13' as const;
 export type Stage = 0 | 1 | 2 | 3;
 export type SessionDate = string;
 export type MoneyCents = number;
 export type WeightsBps = Readonly<Record<Asset, number>>;
 export type PositionsCents = Readonly<Record<Asset, MoneyCents>>;
 export interface StrategyState {
+  nasdaqWeak?: boolean;
+  /** Absolute high in legacy engines, trailing 756-session high in V9. */
   athUsd: number; correctionStage: Stage; structuralLock: boolean; selectedCore: Core;
   coreGates: Readonly<Record<Core, boolean>>;
   covariance63: ReadonlyArray<ReadonlyArray<number>> | null;
@@ -21,17 +24,23 @@ export interface StrategyState {
 export interface MarketSnapshot {
   session: SessionDate; isCompleteMonthEnd: boolean; ndxCloseUsd: number; ndxSma200Usd: number;
   coreSma200Eur: Readonly<Record<Core, number>>; coreCloseEur: Readonly<Record<Core, number>>;
+  v9?: {
+    ndxHigh756Usd: number;
+    worldCloseEur: number;
+    worldSma200Eur: number;
+    ratios126: Readonly<Record<Core | 'NASDAQ', number>> | null;
+  };
   momentum126: Readonly<Record<Core, number>>;
   covariance63Annualized: ReadonlyArray<ReadonlyArray<number>> | null; sourceRevision: string;
   // Explicit historical replication only: unavailable warmup SMAs may be NaN.
   warmup?: 'STRICT' | 'RESEARCH_PERMISSIVE';
 }
 export interface StrategyConfig {
-  strategyId: 'V3_BALANCED_DCA_SIMPLE_75' | 'V3_BALANCED_DCA_SIMPLE_75_FIXED_CORE' | typeof NASDAQ15_STRATEGY_ID | typeof NASDAQ15_DCA100_STRATEGY_ID;
-  strategyVersion: '3.0' | '3.1' | '1.0' | '2.0'; contributionPolicyVersion: '1.0' | '2.0';
+  strategyId: 'V3_BALANCED_DCA_SIMPLE_75' | 'V3_BALANCED_DCA_SIMPLE_75_FIXED_CORE' | typeof NASDAQ15_STRATEGY_ID | typeof NASDAQ15_DCA100_STRATEGY_ID | typeof V9_STRATEGY_ID;
+  strategyVersion: '9.0' | '3.0' | '3.1' | '1.0' | '2.0'; contributionPolicyVersion: '1.0' | '2.0';
   corePolicy?: CorePolicy;
-  /** Both N15 versions: transfer up to 15% from available core to Nasdaq after scaling. */
-  nasdaqFloorBps?: 1500;
+  /** Transfer from available core only, after defensive scaling. */
+  nasdaqFloorBps?: 1500 | 5000;
   baseCurrency: 'EUR'; initialCapitalCents: number; monthlyContributionCents: number;
   contributionRiskCapBps: 7500 | 10000; drawdownThresholds: readonly [0.15, 0.20, 0.25];
   nasdaqBaseWeights: readonly [0, 0.5, 0.75, 1]; structuralDrawdown: 0.35;

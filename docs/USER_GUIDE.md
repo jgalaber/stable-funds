@@ -4,7 +4,7 @@ Stable Funds funciona en tu navegador, sin cuentas ni backend. Los datos se guar
 
 ## Empezar: Mi cartera
 
-La aplicación muestra únicamente la cartera global nueva. La interfaz antigua se ha retirado, pero sus datos locales no se borran ni se convierten silenciosamente en posiciones nuevas. El motor cuantitativo V3 se conserva.
+La aplicación muestra únicamente la cartera global nueva. La interfaz antigua se ha retirado, pero sus datos locales no se borran ni se convierten silenciosamente en posiciones nuevas. El núcleo utiliza [V9](V9.md) desde la actualización de diciembre de 2026. Las copias anteriores se actualizan en el navegador al abrirlas.
 
 En **Mi cartera** (`/cartera`) puedes empezar de dos maneras:
 
@@ -23,13 +23,13 @@ Si un paso quedó sin instrumento, la página muestra un asistente: revisa los i
 
 ## Pasos: plan mensual
 
-Cada plan reparte la aportación configurable entre cinco bloques: Núcleo V3 60 %, Stock picking 18 %, Salud 10 %, Oro 10 % y Bitcoin 2 %. Los planes ya preparados conservan su importe. El núcleo consume el objetivo del motor V3 existente; sus defensas no liquidan los otros bloques.
+Cada plan reparte la aportación configurable entre cinco bloques: Núcleo V9 60 %, Stock picking 18 %, Salud 10 %, Oro 10 % y Bitcoin 2 %. Los planes ya preparados conservan su importe. El núcleo consume el objetivo del motor V9 existente; sus defensas no liquidan los otros bloques.
 
 **Pasos** muestra una tarjeta por acción con importe, instrucciones numeradas y botón de marcaje. Marca primero **Enviado** y, cuando se ejecute realmente, **Realizado**. Una ejecución parcial deja el resto pendiente; una tarjeta liquidada muestra un check. Preparar o marcar pasos nunca envía dinero ni órdenes al bróker.
 
-- Sin instrumento confirmado o mercado suficiente, el paso indica qué falta y no ofrece una ejecución ficticia. **Con datos V3 retrasados o ausentes no se genera ninguna suscripción V3 ni se convierte el presupuesto en monetario.** Al recuperar datos actuales, los pasos pendientes se regeneran con el objetivo real.
+- Sin instrumento confirmado o mercado suficiente, el paso indica qué falta y no ofrece una ejecución ficticia. **Con datos V9 retrasados o ausentes no se genera ninguna suscripción V9 ni se convierte el presupuesto en monetario.** Al recuperar datos actuales, los pasos pendientes se regeneran con el objetivo real.
 
-La fecha mínima de un paso V3 es la sesión siguiente a su **señal del motor**, no la siguiente a la última descarga. Los pasos de salud, oro y bitcoin usan la próxima aportación del calendario.
+La fecha mínima de un paso V9 es la sesión siguiente a su **señal del motor**, no la siguiente a la última descarga. Los pasos de salud, oro y bitcoin usan la próxima aportación del calendario.
 - Una nueva sesión revisa solo los pasos pendientes; los enviados o ejecutados se conservan. Si un envío fue erróneo y aún no se ha ejecutado, puedes **Cancelarlo**: deja de aparecer en el plan activo, conserva su historial y el plan pendiente se regenera con la señal vigente.
 - No se permite registrar una ejecución con fecha futura ni anterior a la mínima del paso.
 - Cancelar o marcar fallida requiere un motivo y conserva el historial. Corregir una ejecución liquidada añade un registro, no reescribe los anteriores.
@@ -46,7 +46,7 @@ Al abrir la aplicación se revisa el plan actual con esa evaluación. Solo se su
 
 **Análisis** reúne patrimonio, pesos, revisión anual y rendimiento. Sin valoraciones completas, las métricas que dependen de ellas muestran «No disponible», nunca cero. La revisión anual crea propuestas pendientes y advertencias fiscales, no vende automáticamente.
 
-**Comprobación de desviaciones del núcleo V3** avisa cuando algún activo se desvía del objetivo vigente en al menos **2 puntos porcentuales o 100 €, el mayor**. Requiere mercado actualizado, valoraciones por instrumento de World, S&P 500, Nasdaq y monetario, y ausencia de traspasos pendientes. Si falta alguno, indica que no puede comprobarse; nunca interpreta el hueco como saldo cero. La propuesta usa el patrimonio V3 existente, muestra origen/destino/importe estimado y no registra ni envía operaciones. Es independiente de la aportación DCA100 y distinta de la revisión anual por bloques.
+**Comprobación de desviaciones del núcleo V9** avisa cuando algún activo se desvía del objetivo vigente en al menos **2 puntos porcentuales o 100 €, el mayor**. Requiere mercado actualizado, valoraciones por instrumento de World, S&P 500, Nasdaq y monetario, y ausencia de traspasos pendientes. Si falta alguno, indica que no puede comprobarse; nunca interpreta el hueco como saldo cero. La propuesta usa el patrimonio V9 existente, muestra origen/destino/importe estimado y no registra ni envía operaciones. Es independiente de la aportación DCA100 y distinta de la revisión anual por bloques.
 
 Las proyecciones usan tasas anuales introducidas por ti; no son predicciones ni simulaciones Monte Carlo. Las comparaciones históricas no son resultados reales de tu cartera ni garantías futuras.
 

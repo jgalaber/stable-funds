@@ -82,7 +82,7 @@ const coreAssets: Record<string, string> = { WORLD: 'World', SP500: 'S&P 500', N
         <div><span>Beneficio / pérdida</span><strong [class.negative]="dashboard.performance.profitCents !== null && dashboard.performance.profitCents < 0">{{ dashboard.performance.profitCents | money }}</strong></div>
         <div><span>Pendiente por ejecutar</span><strong>{{ dashboard.performance.pendingCents | money }}</strong></div>
       </section>
-      <p class="hint">Los importes salen del motor V3 con los datos de mercado disponibles. <a routerLink="/analisis" class="text-link">Ver patrimonio, pesos y rendimiento</a>. Guardar un paso no envía dinero: sólo registra lo que usted hace en su bróker.</p>
+      <p class="hint">Los importes salen del motor V9 con los datos de mercado disponibles. <a routerLink="/analisis" class="text-link">Ver patrimonio, pesos y rendimiento</a>. Guardar un paso no envía dinero: sólo registra lo que usted hace en su bróker.</p>
     }
 
     <app-global-execution-dialog #globalExecutionDialog />
@@ -97,7 +97,7 @@ export class GlobalOverviewComponent {
   private readonly statusDialog = viewChild.required<ElementRef<HTMLDialogElement>>('statusDialog');
   readonly statusLabels = { CURRENT: 'Datos de mercado al día', STALE: 'Datos de mercado retrasados', UNAVAILABLE: 'Sin datos de mercado' };
   readonly stepLabels: Record<StepCard['status'], string> = { PENDING: 'Pendiente', SUBMITTED: 'Enviado, sin confirmar', PARTIALLY_EXECUTED: 'Ejecutado en parte', SETTLED: 'Hecho', HANDLED: 'Gestionado fuera de aquí', CANCELLED: 'Cancelado', FAILED: 'Fallido', BLOCKED: 'Sin configurar', OPTIONAL: 'En reserva' };
-  readonly blockNames: Record<GlobalBlock, string> = { V3: 'Núcleo V3', STOCK: 'Stock picking', HEALTHCARE: 'Salud', GOLD: 'Oro', BITCOIN: 'Bitcoin' };
+  readonly blockNames: Record<GlobalBlock, string> = { V3: 'Núcleo V9', STOCK: 'Stock picking', HEALTHCARE: 'Salud', GOLD: 'Oro', BITCOIN: 'Bitcoin' };
   private readonly blockOrder: readonly GlobalBlock[] = ['V3', 'STOCK', 'HEALTHCARE', 'GOLD', 'BITCOIN'];
   private readonly today = new Date().toISOString().slice(0, 10);
   readonly currentMonth = this.today.slice(0, 7);
@@ -114,8 +114,8 @@ export class GlobalOverviewComponent {
     return this.blockOrder.flatMap(block => {
       const operations = dashboard.operations.filter(operation => operation.block === block && !['SUPERSEDED', 'CANCELLED', 'FAILED'].includes(operation.status));
       if (block === 'V3' && !operations.length && dashboard.dataStatus !== 'CURRENT') return [{
-        id: 'v3-market-blocked', block, title: 'Núcleo V3 · esperando datos', amountCents: null, status: 'BLOCKED', operation: null, ready: false,
-        lead: 'No hay instrucciones V3 ejecutables. Los datos retrasados o ausentes no se convierten en una compra de monetario.',
+        id: 'v3-market-blocked', block, title: 'Núcleo V9 · esperando datos', amountCents: null, status: 'BLOCKED', operation: null, ready: false,
+        lead: 'No hay instrucciones V9 ejecutables. Los datos retrasados o ausentes no se convierten en una compra de monetario.',
         how: ['Actualice los datos de mercado.', 'El plan pendiente se regenerará con el objetivo real del motor.', 'La última señal conocida se conserva solo como referencia.'],
         notes: [], failure: null, detail: null, link: { label: 'Actualizar datos de mercado', path: '/global/datos' },
       }];
@@ -135,9 +135,9 @@ export class GlobalOverviewComponent {
       const market = operation.block === 'V3' && dashboard.dataStatus !== 'CURRENT';
       return {
         ...base, title: this.title(operation), amountCents: operation.targetCents, status: 'BLOCKED', notes: [], ready: false,
-        lead: market ? 'El reparto del núcleo V3 no puede calcularse sin datos de mercado al día.' : 'Este paso no puede ejecutarse todavía: falta configurar su instrumento.',
+        lead: market ? 'El reparto del núcleo V9 no puede calcularse sin datos de mercado al día.' : 'Este paso no puede ejecutarse todavía: falta configurar su instrumento.',
         how: market
-          ? ['Importe o actualice los datos de mercado.', 'El motor V3 calculará el reparto automáticamente, sin ajustar umbrales.', 'Vuelva aquí: el núcleo aparecerá dividido en sus pasos con importe.']
+          ? ['Importe o actualice los datos de mercado.', 'El motor V9 calculará el reparto automáticamente, sin ajustar umbrales.', 'Vuelva aquí: el núcleo aparecerá dividido en sus pasos con importe.']
           : ['Vaya a Instrumentos y configure el fondo o valor de este bloque: nombre, entidad e ISIN.', 'Vuelva aquí: el paso mostrará el botón para marcarlo.'],
         link: market ? { label: 'Actualizar datos de mercado', path: '/global/datos' } : { label: 'Configurar instrumento', path: '/instrumentos' },
       };

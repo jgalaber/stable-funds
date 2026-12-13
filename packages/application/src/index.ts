@@ -74,7 +74,7 @@ export class PortfolioService {
     return {status:!last ? 'UNAVAILABLE' : last.synthetic ? 'SYNTHETIC' : last.session < (expected ?? last.session) || error ? 'STALE' : 'CURRENT',lastSession:last?.session ?? null,sources:[...new Set(rows.map(row => row.source))],errors:error ? [error] : [],warnings:[...new Set(this.repository.datasetAudits().flatMap(audit => audit.warnings))],lastJob:job};
   }
   evaluateV3(config: StrategyConfig): V3Evaluation {
-    const portfolio: Portfolio = { id: GLOBAL_PORTFOLIO_ID, name: 'Global portfolio V3', mode: 'MANUAL', config, configHash: configHash(config), createdAt: this.now().toISOString(), synthetic: false };
+    const portfolio: Portfolio = { id: GLOBAL_PORTFOLIO_ID, name: 'Global portfolio V9', mode: 'MANUAL', config, configHash: configHash(config), createdAt: this.now().toISOString(), synthetic: false };
     const { stored, signal } = this.computeGlobalStrategy(portfolio, config);
     const status = this.marketStatus().status;
     return {
@@ -91,6 +91,7 @@ export class PortfolioService {
         volatility: stored.estimatedVolatility,
         correctionStage: stored.state.correctionStage,
         structuralLock: stored.state.structuralLock,
+        nasdaqWeak: stored.state.nasdaqWeak ?? false,
         selectedCore: stored.state.selectedCore,
         ndxCloseUsd: stored.snapshot.ndxCloseUsd,
         ndxSma200Usd: stored.snapshot.ndxSma200Usd,

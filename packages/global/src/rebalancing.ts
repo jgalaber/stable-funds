@@ -41,7 +41,7 @@ export class RebalancingService {
     if (missing.length) return empty(`Faltan valoraciones por activo: ${missing.join(', ')}. Un importe desconocido no equivale a cero.`);
     const equityCents = ASSETS.reduce((sum, asset) => sum + current[asset], 0);
     const valuationAsOf = dates.sort()[0]!;
-    if (equityCents === 0) return { available: true, needed: false, reason: 'La cartera V3 está valorada en cero; no hay traspasos que proponer.', equityCents, valuationAsOf, target: evaluation.target, current, desired: current, deviations: { WORLD: 0, SP500: 0, NASDAQ: 0, CASH: 0 }, transfers: [] };
+    if (equityCents === 0) return { available: true, needed: false, reason: 'La cartera V9 está valorada en cero; no hay traspasos que proponer.', equityCents, valuationAsOf, target: evaluation.target, current, desired: current, deviations: { WORLD: 0, SP500: 0, NASDAQ: 0, CASH: 0 }, transfers: [] };
     const plan = buildTransferPlan(current, evaluation.target, valuationAsOf);
     const deviations = Object.fromEntries(ASSETS.map(asset => [asset, current[asset] - plan.target[asset]])) as V3RebalanceReview['deviations'];
     const thresholdCents = Math.max(10000, Math.floor(equityCents * 0.02));

@@ -26,11 +26,13 @@ export class GlobalStore {
     this.startup.set('opening'); this.startupError.set(''); this.busy.set(true);
     try {
       this.workspace = await GlobalWorkspace.open();
-      this.refresh();
-      await this.refreshCurrentPlan();
+      // Finish the core upgrade before a pending step can be shown or submitted.
+      const plan = this.workspace.service.getDashboard().plan;
+      if (plan) await this.workspace.mutate(service => service.refreshPlan(plan.id));
       this.refresh();
       this.startup.set('ready');
     } catch (error) {
+      this.workspace = null;
       this.startupError.set(errorMessage(error)); this.startup.set('error');
     } finally { this.busy.set(false); }
   }

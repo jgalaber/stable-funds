@@ -13,7 +13,7 @@ import { GlobalStore } from './global-store';
         @for (warning of dashboard.performance.warnings; track $index) { <p class="notice warning" role="note">{{ warning }}</p> }
       </section>
       <section class="panel" aria-labelledby="global-benchmarks-title"><div class="section-heading"><div><p class="eyebrow">MISMAS FECHAS Y APORTACIONES</p><h2 id="global-benchmarks-title">Evolución de los comparadores</h2></div></div>
-        <p class="hint">V3_N15, World buy &amp; hold y S&amp;P 500 buy &amp; hold se calculan localmente con el mercado disponible y los mismos flujos cuando sea posible. La cartera global no tiene una curva propia hasta disponer de valoraciones completas; no se sustituye por un comparador.</p>
+        <p class="hint">La referencia histórica V3_N15, World buy &amp; hold y S&amp;P 500 buy &amp; hold se calculan localmente con el mercado disponible y los mismos flujos cuando sea posible. La cartera global no tiene una curva propia hasta disponer de valoraciones completas; no se sustituye por un comparador.</p>
         @if (dashboard.performance.benchmarks.length === 0) { <p class="notice warning">No hay comparadores disponibles. No se fabrican curvas ni rentabilidades.</p> }
         @if (chart(); as chart) {
           <figure class="chart" tabindex="0" aria-label="Comparadores globales normalizados, desplazable horizontalmente"><svg viewBox="0 0 900 300" role="img" aria-labelledby="global-chart-title global-chart-description"><title id="global-chart-title">Comparadores con NAV base 100</title><desc id="global-chart-description">Sólo sesiones comunes. Los valores exactos recientes figuran en la tabla desplegable.</desc>
@@ -30,7 +30,7 @@ import { GlobalStore } from './global-store';
 })
 export class GlobalPerformanceComponent {
   readonly store = inject(GlobalStore);
-  readonly names = { V3_N15: 'V3 + Nasdaq 15 %', WORLD_BH: 'World · Buy & hold', SP500_BH: 'S&P 500 · Buy & hold' };
+  readonly names = { V3_N15: 'Referencia histórica V3 + Nasdaq 15 %', WORLD_BH: 'World · Buy & hold', SP500_BH: 'S&P 500 · Buy & hold' };
   readonly chart = computed(() => {
     const source = this.store.dashboard().data?.performance.benchmarks.filter(item => item.nav.length > 0) ?? [];
     if (!source.length) return null;
