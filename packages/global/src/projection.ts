@@ -13,6 +13,7 @@ export class ProjectionService {
     initialValueCents: number | null,
     rates: ProjectionScenario,
     initialContributedCents = initialValueCents ?? 0,
+    years: readonly number[] = PROJECTION_YEARS,
   ): ProjectionPoint[] {
     assertCents(monthlyContributionCents, 'monthlyContributionCents');
     if (initialValueCents !== null) assertCents(initialValueCents, 'initialValueCents');
@@ -20,7 +21,8 @@ export class ProjectionService {
     annualRate(rates.pessimistic);
     annualRate(rates.median);
     annualRate(rates.optimistic);
-    return PROJECTION_YEARS.map(year => {
+    return years.map(year => {
+      if (!Number.isInteger(year) || year < 0 || year > 20) throw new RangeError('Invalid projection year');
       const contributedCents = initialContributedCents + monthlyContributionCents * 12 * year;
       assertCents(contributedCents, 'projected contributedCents');
       return {
@@ -41,4 +43,23 @@ export class ProjectionService {
     if (!Number.isFinite(value) || !Number.isSafeInteger(Math.round(value)) || value < 0) throw new RangeError('Projection exceeds safe EUR cents');
     return Math.round(value);
   }
+}
+
+// Illustrations for missing inputs only. Never write these into a portfolio on load.
+export function illustrationRates(saved: ProjectionScenario) {
+  const median = saved.median ?? Math.min(saved.optimistic ?? Infinity, Math.max(saved.pessimistic ?? -1, 0.05));
+  return {
+    pessimistic: saved.pessimistic ?? Math.max(-1, Math.min(0.02, median - 0.03)),
+    median,
+    optimistic: saved.optimistic ?? Math.max(0.08, median + 0.03),
+  };
+}
+
+export function composition(contributed: number, value: number) {
+  assertCents(contributed, 'contributed');
+  assertCents(value, 'value');
+  const difference = value - contributed;
+  // Losses are part of original cost. Gains are part of the closing balance.
+  const base = Math.max(value, contributed);
+  return { contributed, value, difference, share: base ? Math.abs(difference) / base : 0 };
 }

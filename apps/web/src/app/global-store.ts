@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { GlobalWorkspace } from '@stable-funds/application/global';
-import type { ExecutionInput, GlobalBlock, GlobalDashboard, HoldingInput, Instrument, InstrumentInput, ProjectionPoint, ProjectionScenario } from '@stable-funds/global';
+import type { ExecutionInput, GlobalBlock, GlobalDashboard, HoldingInput, Instrument, InstrumentInput, ProjectionScenario } from '@stable-funds/global';
 import { errorMessage, type Resource } from './store';
 
 const empty = <T>(): Resource<T> => ({ data: null, loading: false, error: null });
@@ -12,7 +12,6 @@ export class GlobalStore {
   readonly startupError = signal('');
   readonly dashboard = signal<Resource<GlobalDashboard>>(empty());
   readonly instruments = signal<readonly Instrument[]>([]);
-  readonly projection = signal<readonly ProjectionPoint[]>([]);
   readonly projectionScenario = signal<ProjectionScenario>({ pessimistic: null, median: null, optimistic: null });
   readonly config = computed(() => this.dashboard().data?.config ?? null);
   readonly unlinkedCount = computed(() => this.dashboard().data?.operations.filter(operation => operation.instrumentId === null && operation.executions.length === 0 && ['PENDING', 'SUBMITTED', 'PARTIALLY_EXECUTED'].includes(operation.status)).length ?? 0);
@@ -45,7 +44,6 @@ export class GlobalStore {
       const dashboard = service.getDashboard();
       this.dashboard.set({ data: dashboard, loading: false, error: null });
       this.instruments.set(service.listInstruments());
-      this.projection.set(service.getProjection());
       this.projectionScenario.set(service.exportBackup().projection);
     } catch (error) {
       this.dashboard.update(resource => ({ ...resource, loading: false, error: errorMessage(error) }));

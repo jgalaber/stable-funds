@@ -6,7 +6,7 @@ export { validateHoldingRecords } from './holdings.js';
 export { InstrumentRegistry } from './instruments.js';
 export { MonthlyPlanService } from './monthly-plan.js';
 export { PerformanceAnalyticsService, PortfolioValuationService, type PerformanceBase, type PerformanceSeries } from './valuation.js';
-export { ProjectionService, PROJECTION_YEARS } from './projection.js';
+export { ProjectionService, PROJECTION_YEARS, illustrationRates, composition } from './projection.js';
 export { RebalancingService } from './rebalancing.js';
 export type { V3Evaluation } from './v3.js';
 export * from './types.js';

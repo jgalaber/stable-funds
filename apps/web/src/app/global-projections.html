@@ -1,0 +1,127 @@
+<header class="page-heading">
+  <div><p class="eyebrow">SIMULADOR DE CARTERA</p><h1>Proyección de capital</h1></div>
+  <a routerLink="/resumen" class="text-link">Volver a los pasos →</a>
+</header>
+
+@if (store.dashboard().data; as dashboard) {
+  @let perf = performance();
+  @let partial = perf.currentValueCents === null;
+  @let sim = preview().data;
+  <div class="summary">
+    <div><span>Capital de partida</span><strong>{{ starting() | money }}</strong></div>
+    <div><span>Aportación mensual</span><strong>{{ sim ? (sim.monthly | money) : 'Revise los campos' }}</strong></div>
+    @if (actual(); as a) {
+      <div><span>{{ partial ? 'Valor de posiciones registradas' : 'Patrimonio actual' }}</span><strong>{{ a.value | money }}</strong></div>
+      <div><span>{{ partial ? 'Resultado de esas posiciones' : 'Resultado actual' }}</span>
+        <strong [class.negative]="a.difference < 0">{{ a.difference > 0 ? '+' : '' }}{{ a.difference | money }}</strong></div>
+    }
+  </div>
+  @if (partial) {
+    <p class="basis">Faltan valoraciones. La simulación parte del total aportado registrado, incluidos los planes del mes en curso.
+      Las posiciones sin valorar quedan fuera del resultado actual. <a routerLink="/analisis">Revisar valoraciones</a></p>
+  }
+  @if (sim) {
+    @let point = sim.points[year()];
+    <div class="charts">
+      <section class="panel evolution" aria-labelledby="growth">
+        <div class="section-heading">
+          <h2 id="growth">Evolución del capital</h2>
+          <strong class="year">{{ year() }} {{ year() === 1 ? 'año' : 'años' }}</strong>
+        </div>
+        <div class="legend">
+          @for (s of scenarios; track s.key) {
+            <button type="button" [class]="s.key" [attr.aria-pressed]="!showToday() && selected() === s"
+              (click)="selected.set(s); showToday.set(false)">
+              <span><i></i>{{ s.label }} · {{ inputs()[s.key] }} %</span>
+              <strong>{{ point[s.field] | money }}</strong>
+            </button>
+          }
+          <div class="principal"><span><i></i>Aportado</span><strong>{{ point.contributedCents | money }}</strong></div>
+        </div>
+        <div class="plot">
+          <div class="axis">@for (level of sim.levels; track $index) { <span>{{ level }}</span> }</div>
+          <div class="graph" (pointerdown)="inspect($event)" (pointermove)="($event.buttons === 1) && inspect($event)">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" role="img"
+                 aria-label="Evolución anual del capital aportado y de los tres escenarios. Valores en la tabla inferior.">
+              @for (x of ticks; track x) {
+                <line x1="0" x2="100" [attr.y1]="x * 5" [attr.y2]="x * 5" stroke="var(--line)" />
+              }
+              @for (line of sim.lines; track line.key) {
+                <polyline [attr.class]="line.key" [attr.points]="line.coords" [attr.stroke-dasharray]="line.dash"
+                  [attr.stroke-width]="line.key === selected().key ? 3.4 : 2.2" stroke="var(--series)" fill="none" />
+              }
+              <line [attr.x1]="year()*5" [attr.x2]="year()*5" y1="0" y2="100" stroke="var(--muted)" stroke-dasharray="3 4" />
+            </svg>
+            <div class="dates">@for (x of ticks; track x) { <span [style.left.%]="x * 5">{{ x === 0 ? 'Inicio' : x }}</span> }</div>
+            <input type="range" min="1" max="20" step="1" aria-label="Horizonte en años" [value]="year()"
+              (pointerdown)="$event.stopPropagation()" (pointermove)="$event.stopPropagation()" (input)="chooseYear(+$any($event.target).value)">
+          </div>
+        </div>
+        <p class="hint">Seleccione un escenario y deslice el control para comparar cada año.</p>
+      </section>
+      <section class="panel split" aria-labelledby="origin">
+        <h2 id="origin">Composición del capital</h2>
+        <div class="toggle">
+          <button type="button" [class.active]="showToday()" [attr.aria-pressed]="showToday()" [disabled]="!actual()" (click)="showToday.set(true)">Hoy</button>
+          <button type="button" [class.active]="!showToday()" [attr.aria-pressed]="!showToday()" (click)="showToday.set(false)">
+            {{ selected().label }} · {{ year() }} {{ year() === 1 ? 'año' : 'años' }}
+          </button>
+        </div>
+        @if (breakdown(); as b) {
+          <div class="ring" [class.loss]="b.difference < 0" [class.empty]="!b.contributed && !b.value" [style.--part]="b.share * 100 + '%'" aria-hidden="true">
+            <div><strong>{{ b.share | ratio }}</strong>
+              <span>{{ b.difference < 0 ? 'perdido' : 'generado' }}</span></div>
+          </div>
+          <dl aria-live="polite">
+            <div><dt><i></i>{{ showToday() && partial ? 'Coste registrado' : 'Aportado' }}</dt><dd>{{ b.contributed | money }}</dd></div>
+            <div [class.loss]="b.difference < 0" class="net"><dt><i></i>{{ b.difference < 0 ? 'Pérdida' : 'Generado' }}</dt><dd>{{ b.difference | money }}</dd></div>
+            <div><dt>{{ showToday() ? 'Valor registrado' : 'Valor proyectado' }}</dt><dd>{{ b.value | money }}</dd></div>
+          </dl>
+          <p class="hint">
+            @if (showToday() && partial) { Solo posiciones con saldo registrado. Se excluyen reservas y pasos pendientes. }
+            @else if (b.difference < 0) { El rojo indica qué parte del capital aportado se pierde. }
+            @else if (!b.value) { Sin capital al final del periodo. }
+            @else { El porcentaje indica la parte del valor final que procede de las ganancias. }
+          </p>
+        }
+      </section>
+    </div>
+  }
+  <section class="panel">
+    <h2>Supuestos de la simulación</h2>
+    <p class="hint">Los tipos son ejemplos editables de rentabilidad anual para toda la cartera. V9 no predice estos resultados.</p>
+    <form (ngSubmit)="save()">
+      <div class="controls">
+        <div><label for="amount">Aportación simulada (€ / mes)</label>
+          <input id="amount" name="monthly" inputmode="decimal" [ngModel]="monthly() ?? defaultMonthly()" (ngModelChange)="monthly.set($event)"></div>
+        @for (s of scenarios; track s.key) {
+          <div><label [for]="'rate-' + s.key">{{ s.label }} (% anual)</label>
+            <input [id]="'rate-' + s.key" [name]="s.key" inputmode="decimal" [ngModel]="inputs()[s.key]" (ngModelChange)="changeRate(s.key, $event)" [disabled]="store.busy()"></div>
+        }
+      </div>
+      @if (preview().error; as issue) { <p class="notice danger" role="alert">{{ issue }}</p> }
+      <div class="actions">
+        <button type="submit" class="primary" [disabled]="!sim || store.busy()">Guardar tipos</button>
+        <button type="button" class="secondary" (click)="reset()" [disabled]="store.busy()">Restaurar valores</button>
+        <span class="hint">La aportación simulada es temporal. Su plan mensual se mantiene.</span>
+      </div>
+    </form>
+  </section>
+  @if (sim) {
+    <section class="panel">
+      <h2>Comparativa anual</h2>
+      <p class="hint">Capitalización mensual con aportaciones a final de mes, sin ajustar por inflación, comisiones ni impuestos.</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Proyecciones por año">
+        <table>
+          <thead><tr><th scope="col">Año</th><th scope="col" class="numeric">Aportado</th>
+            @for (s of scenarios; track s.key) { <th class="numeric" scope="col">{{ s.label }} · {{ inputs()[s.key] }} %</th> }</tr></thead>
+          <tbody>@for (p of sim.points; track p.year) {
+            <tr [class.highlight]="p.year === year()"><th scope="row">{{ p.year || 'Inicio' }}</th><td class="numeric">{{ p.contributedCents | money }}</td>
+              @for (s of scenarios; track s.key) { <td class="numeric">{{ p[s.field] | money }}</td> }
+            </tr>
+          }</tbody>
+        </table>
+      </div>
+    </section>
+  }
+}

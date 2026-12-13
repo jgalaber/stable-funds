@@ -24,13 +24,15 @@ export class MonthlyPlanService {
     private readonly allocation = new AllocationService(),
     private readonly ledger = new ExecutionLedger(),
     private readonly now: () => Date = () => new Date(),
+    private readonly monthOpening?: (month: string) => string,
   ) {}
 
   create(state: GlobalState, evaluation: V3Evaluation | null, month: string): GlobalState {
     assertMonth(month);
     const planId = `global-${month}`;
     const oldPlan = state.plans.find(plan => plan.id === planId) ?? null;
-    const blockTargets = this.allocation.allocateMonthly(state.config.monthlyTotalCents);
+    const totalCents = oldPlan?.totalCents ?? state.config.monthlyTotalCents;
+    const blockTargets = this.allocation.allocateMonthly(totalCents);
     const desired = this.desired(state, evaluation, month, blockTargets);
     const next = copy(state) as GlobalState & { operations: GlobalOperation[]; plans: MonthlyPlan[] };
     const timestamp = this.now().toISOString();
@@ -88,7 +90,7 @@ export class MonthlyPlanService {
     next.stockReserveCents = stockReserveCents;
     const operationIds = next.operations.filter(operation => operation.planId === planId).map(operation => operation.id);
     const plan = this.summary(next.operations, {
-      id: planId, month, totalCents: state.config.monthlyTotalCents, blockTargets,
+      id: planId, month, totalCents, blockTargets,
       operationIds, reservedStockCents,
     });
     const planIndex = next.plans.findIndex(item => item.id === planId);
@@ -112,11 +114,13 @@ export class MonthlyPlanService {
     targets: Record<GlobalBlock, number>,
   ): DesiredOperation[] {
     const registry = new InstrumentRegistry(state.instruments);
-    const firstDay = `${month}-01`;
-    const notBefore = evaluation?.executionNotBefore ?? evaluation?.nextContributionSession ?? firstDay;
-    const contributionDate = evaluation?.nextContributionSession ?? firstDay;
+    // The rolling next contribution belongs to a different plan once this month has started.
+    const next = evaluation?.nextContributionSession;
+    const contributionDate = this.monthOpening?.(month) ?? (next?.startsWith(month + '-') ? next : `${month}-01`);
+    assertDate(contributionDate, 'monthOpening');
+    if (!contributionDate.startsWith(month + '-')) throw new RangeError('Opening session outside plan month');
+    const notBefore = evaluation?.executionNotBefore ?? contributionDate;
     assertDate(notBefore, 'executionNotBefore');
-    assertDate(contributionDate, 'nextContributionSession');
     const signalSession = evaluation?.signal?.session ?? evaluation?.asOf ?? null;
     if (signalSession) assertDate(signalSession, 'signalSession');
     const operations: DesiredOperation[] = [];

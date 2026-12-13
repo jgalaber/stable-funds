@@ -4,6 +4,7 @@ import { GlobalPortfolioEngine, GLOBAL_PORTFOLIO_ID } from '@stable-funds/global
 import { V9_CONFIG } from '@stable-funds/domain';
 import { configHash } from '@stable-funds/backtest';
 import { BrowserStorage, GlobalRepository, LocalRepository } from '@stable-funds/infrastructure';
+import { isNyseSession, nextNyseSession } from '@stable-funds/infrastructure/market';
 import { PortfolioService } from './index.js';
 import type { V3Evaluation } from './v3.js';
 import { restoreGlobalBackup, validateGlobalState, type GlobalBackup } from './global-backup.js';
@@ -26,7 +27,13 @@ export class GlobalPortfolioService {
     this.evaluation = options.evaluation;
   }
   private engine(): GlobalPortfolioEngine {
-    return new GlobalPortfolioEngine(this.repository.state, { now: this.now, evaluation: this.evaluation });
+    return new GlobalPortfolioEngine(this.repository.state, {
+      now: this.now, evaluation: this.evaluation,
+      monthOpening: month => {
+        const first = `${month}-01`;
+        return isNyseSession(first) ? first : nextNyseSession(first);
+      },
+    });
   }
   private change<T>(work: (engine: GlobalPortfolioEngine) => T): T {
     return this.repository.transaction(() => {

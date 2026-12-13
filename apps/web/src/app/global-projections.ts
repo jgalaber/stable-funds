@@ -1,51 +1,100 @@
-import { Component, effect, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import type { ProjectionScenario } from '@stable-funds/global';
-import { MoneyPipe } from './format';
+import { composition, illustrationRates, ProjectionService, type ProjectionScenario } from '@stable-funds/global';
+import { cents, euroInput, MoneyPipe, RatioPipe } from './format';
 import { GlobalStore } from './global-store';
+
+const scenarios = [
+  { key: 'pessimistic', label: 'Bajo', field: 'pessimisticCents', dash: '3 5' },
+  { key: 'median', label: 'Central', field: 'medianCents', dash: '' },
+  { key: 'optimistic', label: 'Alto', field: 'optimisticCents', dash: '10 4' },
+] as const;
+type Scenario = typeof scenarios[number];
+const years = Array.from({ length: 21 }, (_, year) => year);
+const simulator = new ProjectionService();
+const compact = new Intl.NumberFormat('es-ES', { notation: 'compact', maximumSignificantDigits: 3 });
+const rateInput = (rate: number) => String(Number((100 * rate).toFixed(6))).replace('.', ',');
 
 @Component({
   selector: 'app-global-projections', standalone: true,
-  imports: [FormsModule, RouterLink, MoneyPipe],
-  template: `
-    <header class="page-heading"><div><p class="eyebrow">ESCENARIOS INTRODUCIDOS POR USTED</p><h1>Proyecciones</h1><p>A 1, 3, 5, 7, 10, 15 y 20 años, sin rentabilidades precargadas.</p></div><a routerLink="/resumen" class="text-link">Volver al resumen →</a></header>
-    <section class="panel settings-panel"><p class="eyebrow">TIPOS ANUALES</p><h2>Pesimista, mediano y optimista</h2><p>Deje cualquier escenario vacío para mantenerlo no disponible. Los valores son porcentajes anuales; por ejemplo, una entrada de 2 significa 2 %, no una rentabilidad garantizada.</p>
-      <form (ngSubmit)="save()" #projectionForm="ngForm"><div class="form-grid"><div class="field"><label for="rate-pessimistic">Escenario pesimista (% anual)</label><input id="rate-pessimistic" name="pessimistic" type="text" inputmode="decimal" [(ngModel)]="pessimistic" [disabled]="store.busy()"></div><div class="field"><label for="rate-median">Escenario mediano (% anual)</label><input id="rate-median" name="median" type="text" inputmode="decimal" [(ngModel)]="median" [disabled]="store.busy()"></div><div class="field"><label for="rate-optimistic">Escenario optimista (% anual)</label><input id="rate-optimistic" name="optimistic" type="text" inputmode="decimal" [(ngModel)]="optimistic" [disabled]="store.busy()"></div></div>
-        @if (error()) { <p class="notice danger" role="alert">{{ error() }}</p> }<p class="notice info">Estos tres escenarios no son percentiles estadísticos ni una simulación Monte Carlo. La aportación usada es la configurada actualmente; los resultados no incluyen datos de mercado que no existen.</p><button type="submit" class="primary" [disabled]="store.busy()">Guardar y calcular escenarios</button>
-      </form>
-    </section>
-    <section class="panel" aria-labelledby="projection-table-title"><div class="section-heading"><div><p class="eyebrow">CAPITAL APORTADO Y VALOR ESCENARIO</p><h2 id="projection-table-title">Proyección por horizonte</h2></div></div><p>«No disponible» indica que falta el tipo de ese escenario. No se convierte en 0 %.</p>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Proyecciones globales por horizonte"><table><thead><tr><th scope="col">Horizonte</th><th scope="col" class="numeric">Aportado</th><th scope="col" class="numeric">Pesimista</th><th scope="col" class="numeric">Mediano</th><th scope="col" class="numeric">Optimista</th></tr></thead><tbody>@for (point of store.projection(); track point.year) { <tr><th scope="row">{{ point.year }} {{ point.year === 1 ? 'año' : 'años' }}</th><td class="numeric">{{ point.contributedCents | money }}</td><td class="numeric">{{ point.pessimisticCents | money }}</td><td class="numeric">{{ point.medianCents | money }}</td><td class="numeric">{{ point.optimisticCents | money }}</td></tr> } @empty { <tr><td colspan="5">No hay proyecciones disponibles.</td></tr> }</tbody></table></div>
-    </section>
-  `,
+  imports: [FormsModule, RouterLink, MoneyPipe, RatioPipe],
+  templateUrl: './global-projections.html',
+  styleUrl: './global-projections.css',
 })
 export class GlobalProjectionsComponent {
   readonly store = inject(GlobalStore);
-  pessimistic = ''; median = ''; optimistic = '';
-  readonly error = signal('');
-  constructor() {
-    effect(() => {
-      const scenario = this.store.projectionScenario();
-      this.pessimistic = this.percentInput(scenario.pessimistic); this.median = this.percentInput(scenario.median); this.optimistic = this.percentInput(scenario.optimistic);
-    });
+  readonly scenarios = scenarios;
+  readonly ticks = [0, 5, 10, 15, 20];
+  readonly year = signal(20);
+  readonly selected = signal<Scenario>(scenarios[1]);
+  readonly showToday = signal(false);
+  readonly dashboard = computed(() => this.store.dashboard().data!);
+  readonly performance = computed(() => this.dashboard().performance);
+  readonly starting = computed(() => this.performance().currentValueCents ?? this.performance().contributedCents);
+  readonly actual = computed(() => {
+    const { currentValueCents, contributedCents } = this.performance();
+    if (currentValueCents !== null) return composition(contributedCents, currentValueCents);
+    const known = this.dashboard().holdings.filter(h => h.valueCents !== null);
+    if (!known.length) return null;
+    return composition(known.reduce((sum, h) => sum + h.investedCents, 0), known.reduce((sum, h) => sum + h.valueCents!, 0));
+  });
+  readonly draft = signal<Partial<Record<keyof ProjectionScenario, string>>>({});
+  readonly monthly = signal<string | null>(null);
+  readonly defaultMonthly = computed(() => euroInput(this.dashboard().config.monthlyTotalCents));
+  readonly inputs = computed(() => {
+    const rates = illustrationRates(this.store.projectionScenario());
+    return { pessimistic: rateInput(rates.pessimistic), median: rateInput(rates.median), optimistic: rateInput(rates.optimistic), ...this.draft() };
+  });
+  readonly preview = computed(() => {
+    const monthly = cents(this.monthly() ?? this.defaultMonthly());
+    if (monthly === null) return { error: 'Introduzca una aportación de cero o más euros con hasta dos decimales.' } as const;
+    const values = scenarios.map(s => this.inputs()[s.key].trim().replace(',', '.'));
+    if (values.some(v => !/^-?\d+(?:\.\d{1,6})?$/.test(v) || Number(v) < -100 || !Number.isFinite(Number(v)))) {
+      return { error: 'Complete los tres porcentajes. El mínimo es −100 % y se admiten hasta seis decimales.' } as const;
+    }
+    const [pessimistic, median, optimistic] = values.map(v => Number(v) / 100);
+    if (pessimistic > median || median > optimistic) return { error: 'Ordene los tipos de menor a mayor, de bajo a alto.' } as const;
+    const rates = { pessimistic, median, optimistic };
+    try {
+      const points = simulator.project(monthly, this.starting(), rates, this.performance().contributedCents, years);
+      const lines = [...scenarios, { key: 'principal', label: 'Aportado', field: 'contributedCents', dash: '6 5' } as const];
+      const peak = Math.max(100, ...points.flatMap(p => [p.optimisticCents!, p.contributedCents]));
+      const scale = 10 ** Math.floor(Math.log10(peak / 4));
+      const step = Math.ceil(peak / 4 / scale) * scale;
+      const y = (v: number) => 100 - 25 * v / step;
+      return { data: {
+        rates, points, monthly,
+        levels: [4, 3, 2, 1, 0].map(n => compact.format(n * step / 100) + ' €'),
+        lines: lines.map(s => ({ ...s, coords: points.map(p => p.year * 5 + ',' + y(p[s.field]!)).join(' ') })),
+      } } as const;
+    } catch {
+      return { error: 'El resultado supera el límite de cálculo. Reduzca los importes o los tipos.' } as const;
+    }
+  });
+  readonly breakdown = computed(() => {
+    if (this.showToday()) return this.actual();
+    const point = this.preview().data?.points[this.year()];
+    return point ? composition(point.contributedCents, point[this.selected().field]!) : null;
+  });
+
+  changeRate(key: keyof ProjectionScenario, value: string): void {
+    this.draft.update(d => ({ ...d, [key]: value }));
+  }
+  chooseYear(year: number): void {
+    this.year.set(year);
+    this.showToday.set(false);
+  }
+  inspect(event: PointerEvent): void {
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    this.chooseYear(Math.min(20, Math.max(1, Math.round(20 * (event.clientX - rect.left) / rect.width))));
+  }
+  reset(): void {
+    this.monthly.set(null);
+    this.draft.set({});
   }
   async save(): Promise<void> {
-    this.error.set('');
-    const values = [this.pessimistic, this.median, this.optimistic].map(value => {
-      if (!value.trim()) return null;
-      const normalized = value.trim().replace(',', '.');
-      if (!/^-?\d+(?:\.\d{1,6})?$/.test(normalized)) return undefined;
-      const rate = Number(normalized) / 100;
-      return Number.isFinite(rate) && rate >= -1 ? rate : undefined;
-    });
-    if (values.some(value => value === undefined)) { this.error.set('Use porcentajes numéricos iguales o superiores a -100 %, con hasta seis decimales, o deje el campo vacío.'); return; }
-    const [pessimistic, median, optimistic] = values as [number | null, number | null, number | null];
-    if ((pessimistic !== null && median !== null && pessimistic > median) || (median !== null && optimistic !== null && median > optimistic) || (pessimistic !== null && optimistic !== null && pessimistic > optimistic)) {
-      this.error.set('Ordene los escenarios: pesimista ≤ mediano ≤ optimista.'); return;
-    }
-    const scenario: ProjectionScenario = { pessimistic, median, optimistic };
-    await this.store.saveProjection(scenario);
+    const data = this.preview().data;
+    if (data && await this.store.saveProjection(data.rates)) this.draft.set({});
   }
-  private percentInput(value: number | null): string { return value === null ? '' : (value * 100).toString().replace('.', ','); }
 }

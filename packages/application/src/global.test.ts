@@ -35,6 +35,32 @@ beforeEach(() => vi.stubGlobal('indexedDB', new IDBFactory()));
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 describe('GlobalWorkspace persistence', () => {
+  it('repairs old satellite dates once, respects signal dates and keeps January locked', async () => {
+    const workspace = await GlobalWorkspace.open({ now: NOW, evaluation: () => evaluation('2026-12-10', { WORLD: 10000, SP500: 0, NASDAQ: 0, CASH: 0 }) });
+    await workspace.mutate(service => service.createMonthlyPlan('2026-12'));
+    const original = JSON.parse(workspace.exportJson()) as GlobalBackup;
+    const legacy = original.operations.map(o => o.block === 'V3' ? o : { ...o, notBefore: '2027-01-04' });
+    await workspace.importJson(JSON.stringify({ ...original, operations: legacy }));
+    await workspace.mutate(service => {
+      service.updateMonthlyTotal(120000);
+      service.refreshPlan('global-2026-12');
+    });
+    const repaired = state(workspace);
+    const active = repaired.operations.filter(o => o.status === 'PENDING');
+    expect(active.filter(o => o.block !== 'V3').map(o => [o.asset, o.notBefore])).toEqual([
+      ['HEALTHCARE', '2026-12-01'], ['GOLD', '2026-12-01'], ['BITCOIN', '2026-12-01'],
+    ]);
+    expect(active.find(o => o.block === 'V3')?.notBefore).toBe('2026-12-14');
+    expect(repaired.plans[0]?.totalCents).toBe(100000);
+    await workspace.mutate(service => service.refreshPlan('global-2026-12'));
+    expect(state(workspace)).toEqual(repaired);
+    await workspace.mutate(service => service.createMonthlyPlan('2027-01'));
+    const january = state(workspace).operations.filter(o => o.planId === 'global-2027-01');
+    expect(january).toHaveLength(4);
+    expect(january.filter(o => o.block !== 'V3').every(o => o.notBefore === '2027-01-04')).toBe(true);
+    expect(state(workspace).plans[1]?.totalCents).toBe(120000);
+  });
+
   it('restores a V3 DCA100 backup directly into an empty browser, without losing the market store', async () => {
     const workspace = await GlobalWorkspace.open({ now: NOW });
     const old = state(workspace);
@@ -200,12 +226,14 @@ describe('GlobalWorkspace persistence', () => {
     expect(workspace.service.exportBackup()).toEqual(december);
     expect(state(await GlobalWorkspace.open(options))).toEqual(december);
 
-    current = { ...evaluation('2027-01-08', { WORLD: 0, SP500: 10000, NASDAQ: 0, CASH: 0 }), executionNotBefore: '2027-01-11', nextContributionSession: '2027-02-01' };
+    // Keep one asset across the change to exercise its replacement independently of the satellites.
+    current = { ...evaluation('2027-01-08', { WORLD: 0, SP500: 5000, NASDAQ: 5000, CASH: 0 }), executionNotBefore: '2027-01-11', nextContributionSession: '2027-02-01' };
     await workspace.mutate(service => service.createMonthlyPlan('2026-12'));
     await workspace.mutate(service => service.createMonthlyPlan('2027-01'));
     const persisted = (await GlobalWorkspace.open(options)).service.exportBackup();
     expect(persisted.plans.map(plan => plan.month)).toEqual(['2026-12', '2027-01']);
-    expect(persisted.operations.some(operation => operation.status === 'SUPERSEDED' && operation.supersededBy !== null)).toBe(true);
+    expect(persisted.operations.some(operation => operation.asset === 'NASDAQ' && operation.status === 'SUPERSEDED' && operation.supersededBy !== null)).toBe(true);
+    expect(persisted.operations.filter(o => o.planId === 'global-2026-12' && o.block !== 'V3')).toEqual(december.operations.filter(o => o.block !== 'V3'));
     expect(persisted.operations.some(operation => operation.planId === 'global-2027-01' && operation.signalSession === '2027-01-08')).toBe(true);
     expect(persisted.operations.filter(operation => operation.status !== 'SUPERSEDED').every(operation => operation.createdAt)).toBe(true);
   });

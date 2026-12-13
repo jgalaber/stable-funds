@@ -17,6 +17,7 @@ import type { V3Evaluation } from './v3.js';
 
 export interface GlobalPortfolioEngineOptions {
   now?: () => Date;
+  monthOpening?: (month: string) => string;
   evaluation?: V3Evaluation | ((config: StrategyConfig) => V3Evaluation);
   performance?: PerformanceSeries | ((state: GlobalState) => PerformanceSeries);
 }
@@ -46,7 +47,7 @@ export class GlobalPortfolioEngine {
     this.evaluation = options.evaluation;
     this.performance = options.performance;
     this.ledger = new ExecutionLedger(this.now);
-    this.plans = new MonthlyPlanService(this.allocation, this.ledger, this.now);
+    this.plans = new MonthlyPlanService(this.allocation, this.ledger, this.now, options.monthOpening);
     this.rebalancing = new RebalancingService(this.now);
     this.valuation = new PortfolioValuationService(undefined, this.now);
   }
