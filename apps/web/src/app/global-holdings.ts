@@ -9,9 +9,9 @@ import { GlobalStore } from './global-store';
 import type { Problem } from './store';
 type DistributionKey = GlobalBlock | 'PENDING' | 'RESERVE';
 const DISTRIBUTION_COLORS: Readonly<Record<DistributionKey, string>> = Object.freeze({
-  V3: '#147765', STOCK: '#315b7d', HEALTHCARE: '#6f5da5', GOLD: '#a36b13',
-  EUROPE: '#26877d', EMERGING_MARKETS: '#2d6d42', BITCOIN: '#b14049',
-  PENDING: '#78858c', RESERVE: '#c9952e',
+  V3: '#0072b2', STOCK: '#e69f00', HEALTHCARE: '#009e73', GOLD: '#cc79a7',
+  EUROPE: '#56b4e9', EMERGING_MARKETS: '#d55e00', BITCOIN: '#6a3d9a',
+  PENDING: '#666666', RESERVE: '#8c6d31',
 });
 
 @Component({
@@ -33,14 +33,14 @@ const DISTRIBUTION_COLORS: Readonly<Record<DistributionKey, string>> = Object.fr
         } @else {
           <div class="distribution-layout">
             <figure class="distribution-figure">
-              <div class="distribution-chart" aria-hidden="true" [style.background]="distribution.gradient">
+              <div class="distribution-chart" role="img" [attr.aria-label]="'Gráfico circular de la cartera. Valor total: ' + (distribution.totalCents | money)" aria-describedby="distribution-chart-description" [style.background]="distribution.gradient">
                 <div class="distribution-center"><span>Valor total</span><strong>{{ distribution.totalCents | money }}</strong></div>
               </div>
-              <figcaption class="hint">Pesos sobre el valor actual declarado; incluye efectivo pendiente y reserva de stock picking.</figcaption>
+              <figcaption id="distribution-chart-description" class="hint">Los segmentos representan el peso de cada bloque sobre el valor actual declarado. Incluye efectivo pendiente y reserva de stock picking.</figcaption>
             </figure>
             <ul class="distribution-legend" aria-label="Pesos de cada bloque de cartera">
               @for (item of distribution.items; track item.key) {
-                <li><span class="distribution-swatch" [style.background]="item.color" aria-hidden="true"></span><span class="distribution-copy"><strong>{{ item.label }}</strong><small>{{ item.valueCents | money }}</small></span><strong class="distribution-weight">{{ item.weight | ratio }}</strong></li>
+                <li><span class="distribution-swatch" [style.background]="item.color" aria-hidden="true"></span><span class="distribution-copy"><strong>{{ item.label }}</strong><small>{{ item.valueCents | money }}</small></span><strong class="distribution-weight">{{ item.weight | ratio }}</strong><span class="distribution-track" aria-hidden="true"><span [style.width.%]="item.weight * 100" [style.background]="item.color"></span></span></li>
               }
             </ul>
           </div>
@@ -91,18 +91,20 @@ const DISTRIBUTION_COLORS: Readonly<Record<DistributionKey, string>> = Object.fr
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
     .distribution-layout { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; gap: 1.5rem; }
     .distribution-figure { display: grid; justify-items: center; gap: .75rem; margin: 0; text-align: center; }
-    .distribution-chart { display: grid; place-items: center; width: min(230px, 75vw); aspect-ratio: 1; border-radius: 50%; }
-    .distribution-center { display: grid; place-content: center; gap: .25rem; width: 64%; aspect-ratio: 1; padding: .75rem; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); text-align: center; }
-    .distribution-center span { color: var(--muted); font-size: .8rem; }
-    .distribution-center strong { font-size: clamp(1rem, 2vw, 1.4rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-    .distribution-legend { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
-    .distribution-legend li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: .65rem; padding: .65rem 0; border-bottom: 1px solid var(--line); }
-    .distribution-swatch { width: 12px; height: 12px; border-radius: 3px; }
-    .distribution-copy { display: grid; gap: .15rem; min-width: 0; }
-    .distribution-copy strong { font-size: .9rem; overflow-wrap: anywhere; }
-    .distribution-copy small { color: var(--muted); font-size: .8rem; }
-    .distribution-weight { font-variant-numeric: tabular-nums; white-space: nowrap; }
-    @media (max-width: 700px) { .distribution-layout { grid-template-columns: 1fr; } .distribution-chart { width: min(220px, 70vw); } }
+    .distribution-chart { display: grid; place-items: center; width: min(280px, 85%); aspect-ratio: 1; border: 3px solid var(--surface); border-radius: 50%; }
+    .distribution-center { display: grid; place-content: center; gap: .25rem; width: 68%; aspect-ratio: 1; padding: .75rem; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); text-align: center; }
+    .distribution-center span { color: var(--muted); font-size: .85rem; }
+    .distribution-center strong { font-size: clamp(1.05rem, 2vw, 1.5rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .distribution-legend { display: grid; gap: .2rem; margin: 0; padding: 0; list-style: none; }
+    .distribution-legend li { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; grid-template-areas: "swatch copy weight" ". track track"; align-items: center; gap: .35rem .65rem; padding: .55rem 0; border-bottom: 1px solid var(--line); }
+    .distribution-swatch { grid-area: swatch; width: 14px; height: 14px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 3px; }
+    .distribution-copy { display: grid; grid-area: copy; gap: .1rem; min-width: 0; }
+    .distribution-copy strong { font-size: .95rem; line-height: 1.35; overflow-wrap: anywhere; }
+    .distribution-copy small { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; }
+    .distribution-weight { grid-area: weight; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .distribution-track { grid-area: track; display: block; height: .45rem; overflow: hidden; background: var(--line); border-radius: 999px; }
+    .distribution-track span { display: block; height: 100%; border-radius: inherit; }
+    @media (max-width: 700px) { .distribution-layout { grid-template-columns: 1fr; } .distribution-chart { width: min(260px, 75vw); } }
   `],
 })
 export class GlobalHoldingsComponent {
