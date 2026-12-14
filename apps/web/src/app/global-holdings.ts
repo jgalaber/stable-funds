@@ -2,19 +2,51 @@ import { BitcoinComponent } from './bitcoin';
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import type { HoldingInput } from '@stable-funds/global';
+import { GLOBAL_BLOCK_NAMES, type GlobalBlock, type HoldingInput } from '@stable-funds/global';
 import { ConfirmDialogComponent } from './confirm-dialog';
-import { DayPipe, MoneyPipe, cents } from './format';
+import { DayPipe, MoneyPipe, RatioPipe, cents } from './format';
 import { GlobalStore } from './global-store';
 import type { Problem } from './store';
+type DistributionKey = GlobalBlock | 'PENDING' | 'RESERVE';
+const DISTRIBUTION_COLORS: Readonly<Record<DistributionKey, string>> = Object.freeze({
+  V3: '#147765', STOCK: '#315b7d', HEALTHCARE: '#6f5da5', GOLD: '#a36b13',
+  EUROPE: '#26877d', EMERGING_MARKETS: '#2d6d42', BITCOIN: '#b14049',
+  PENDING: '#78858c', RESERVE: '#c9952e',
+});
 
 @Component({
   selector: 'app-global-holdings', standalone: true,
-  imports: [BitcoinComponent, FormsModule, RouterLink, ConfirmDialogComponent, DayPipe, MoneyPipe],
+  imports: [BitcoinComponent, FormsModule, RouterLink, ConfirmDialogComponent, DayPipe, MoneyPipe, RatioPipe],
   template: `
     <header class="page-heading"><div><p class="eyebrow">REGISTRO PERSONAL</p><h1>Mi cartera</h1><p>Lo que tiene invertido, fondo a fondo. Importes declarados por usted, sin estimar precios ni rentabilidades.</p></div><a routerLink="/instrumentos" class="text-link">Configurar instrumentos →</a></header>
     @if (store.dashboard().error; as error) { <p class="notice danger" role="alert">{{ error }}</p> }
     <app-bitcoin />
+    @if (distribution(); as distribution) {
+      <section class="panel" aria-labelledby="holdings-distribution-title">
+        <div class="section-heading"><div><p class="eyebrow">PATRIMONIO Y PESOS</p><h2 id="holdings-distribution-title">Distribución de cartera</h2></div></div>
+        @if (distribution.missing.length) {
+          <p class="notice info">No se calculan pesos parciales. Falta valorar: {{ distribution.missing.join(', ') }}. Complete los bloques activos en <a routerLink="/analisis">Análisis</a>.</p>
+        } @else if (distribution.totalCents === null) {
+          <p class="hint">Todavía no se puede calcular el valor total de la cartera.</p>
+        } @else if (distribution.totalCents <= 0) {
+          <p class="hint">No hay un saldo positivo valorado para calcular los pesos.</p>
+        } @else {
+          <div class="distribution-layout">
+            <figure class="distribution-figure">
+              <div class="distribution-chart" aria-hidden="true" [style.background]="distribution.gradient">
+                <div class="distribution-center"><span>Valor total</span><strong>{{ distribution.totalCents | money }}</strong></div>
+              </div>
+              <figcaption class="hint">Pesos sobre el valor actual declarado; incluye efectivo pendiente y reserva de stock picking.</figcaption>
+            </figure>
+            <ul class="distribution-legend" aria-label="Pesos de cada bloque de cartera">
+              @for (item of distribution.items; track item.key) {
+                <li><span class="distribution-swatch" [style.background]="item.color" aria-hidden="true"></span><span class="distribution-copy"><strong>{{ item.label }}</strong><small>{{ item.valueCents | money }}</small></span><strong class="distribution-weight">{{ item.weight | ratio }}</strong></li>
+              }
+            </ul>
+          </div>
+        }
+      </section>
+    }
     @if (!hasHoldings()) {
     <section class="panel" aria-labelledby="holdings-start-title">
       <p class="eyebrow">SU PUNTO DE PARTIDA</p><h2 id="holdings-start-title">Empiece por lo que ya tiene</h2>
@@ -57,6 +89,20 @@ import type { Problem } from './store';
     dl { display: grid; gap: .85rem; margin-block: 1.5rem; } dt { font-size: .85rem; } dd { margin: .25rem 0 0; font-variant-numeric: tabular-nums; font-weight: 600; }
     .holding-form { display: grid; gap: 1rem; } button, select, input { min-height: 44px; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+    .distribution-layout { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; gap: 1.5rem; }
+    .distribution-figure { display: grid; justify-items: center; gap: .75rem; margin: 0; text-align: center; }
+    .distribution-chart { display: grid; place-items: center; width: min(230px, 75vw); aspect-ratio: 1; border-radius: 50%; }
+    .distribution-center { display: grid; place-content: center; gap: .25rem; width: 64%; aspect-ratio: 1; padding: .75rem; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); text-align: center; }
+    .distribution-center span { color: var(--muted); font-size: .8rem; }
+    .distribution-center strong { font-size: clamp(1rem, 2vw, 1.4rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+    .distribution-legend { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; }
+    .distribution-legend li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; gap: .65rem; padding: .65rem 0; border-bottom: 1px solid var(--line); }
+    .distribution-swatch { width: 12px; height: 12px; border-radius: 3px; }
+    .distribution-copy { display: grid; gap: .15rem; min-width: 0; }
+    .distribution-copy strong { font-size: .9rem; overflow-wrap: anywhere; }
+    .distribution-copy small { color: var(--muted); font-size: .8rem; }
+    .distribution-weight { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    @media (max-width: 700px) { .distribution-layout { grid-template-columns: 1fr; } .distribution-chart { width: min(220px, 70vw); } }
   `],
 })
 export class GlobalHoldingsComponent {
@@ -66,6 +112,27 @@ export class GlobalHoldingsComponent {
   readonly cards = computed(() => {
     const holdings = this.store.dashboard().data?.holdings ?? [];
     return this.store.instruments().map(instrument => ({ instrument, holding: holdings.find(holding => holding.instrumentId === instrument.id) }));
+  });
+  readonly distribution = computed(() => {
+    const dashboard = this.store.dashboard().data;
+    if (!dashboard) return null;
+    const missing = dashboard.valuations.filter(item => item.targetBps > 0 && item.valueCents === null).map(item => GLOBAL_BLOCK_NAMES[item.block]);
+    const totalCents = dashboard.performance.currentValueCents;
+    const components = [
+      ...dashboard.valuations.flatMap(item => item.valueCents === null ? [] : [{ key: item.block, label: GLOBAL_BLOCK_NAMES[item.block], valueCents: item.valueCents, color: DISTRIBUTION_COLORS[item.block] }]),
+      ...(dashboard.performance.pendingCents > 0 ? [{ key: 'PENDING' as const, label: 'Pendiente de inversión/ejecución', valueCents: dashboard.performance.pendingCents, color: DISTRIBUTION_COLORS.PENDING }] : []),
+      ...(dashboard.performance.reservedStockCents > 0 ? [{ key: 'RESERVE' as const, label: 'Reserva de stock picking', valueCents: dashboard.performance.reservedStockCents, color: DISTRIBUTION_COLORS.RESERVE }] : []),
+    ];
+    if (missing.length || totalCents === null || totalCents <= 0) return { missing, totalCents, items: [], gradient: null };
+    const items = components.map(item => ({ ...item, weight: item.valueCents / totalCents }));
+    const positive = items.filter(item => item.valueCents > 0);
+    let cursor = 0;
+    const stops = positive.map((item, index) => {
+      const start = cursor;
+      cursor = index === positive.length - 1 ? 100 : start + item.weight * 100;
+      return `${item.color} ${start}% ${cursor}%`;
+    });
+    return { missing, totalCents, items, gradient: `conic-gradient(from -90deg, ${stops.join(', ')})` };
   });
   readonly hasHoldings = computed(() => this.cards().some(card => card.holding?.effectiveAt));
   readonly error = signal<Problem | null>(null);

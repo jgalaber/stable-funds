@@ -17,6 +17,8 @@ No registres la misma compra como saldo inicial y como aportación. Tampoco vuel
 
 Cada tarjeta muestra **importe invertido (coste)**, **valor actual** y **fecha del registro**. **Actualizar valoración** cambia solo el valor actual, no registra otra compra ni cambia el coste. Los importes se expresan en EUR: usa los valores en EUR de tu entidad si el instrumento cotiza en otra moneda. Un instrumento sin posición registrada muestra «No disponible», no cero. No se estiman valores liquidativos a partir de los índices.
 
+En **Mi cartera** también puedes consultar un gráfico circular de los pesos por bloque (núcleo V9, stock picking, salud, oro, Europa, emergentes y bitcoin), más el efectivo pendiente y la reserva de stock picking cuando tengan saldo. Solo se muestra con valoraciones completas de los bloques activos; un bloque sin valorar no se trata como cero.
+
 Configura instrumentos adicionales desde **Instrumentos**: nombre, entidad, ISIN, tipo y costes. No se inventan instrumentos ni se generan órdenes ejecutables para productos sin configurar.
 
 Si un paso quedó sin instrumento, la página muestra un asistente: revisa los instrumentos, pulsa **Vincular instrumentos a los pasos** y comprueba Pasos. La vinculación directa solo cambia el instrumento de operaciones sin ejecuciones; conserva activo, importe, estado e historial. Si falta algún instrumento, muestra cuál y no guarda una reparación parcial.
