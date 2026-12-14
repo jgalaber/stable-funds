@@ -3,7 +3,7 @@ import { apportion } from './allocation.js';
 import { ExecutionLedger } from './execution-ledger.js';
 import { blockHoldingValues, instrumentHoldings } from './holdings.js';
 import type { BitcoinSaleInput, GlobalOperation, GlobalState } from './types.js';
-import { activeRemaining, assertCents, assertDate } from './utils.js';
+import { activeRemaining, assertCents, assertDate, GLOBAL_BLOCKS } from './utils.js';
 import type { V3Evaluation } from './v3.js';
 
 export function saleAmounts({ grossCents, costCents, feesCents, taxReserveCents }: Omit<BitcoinSaleInput, 'instrumentId' | 'effectiveAt'>) {
@@ -30,16 +30,16 @@ export function bitcoinCash(state: GlobalState): number {
 
 export function bitcoinReview(state: GlobalState, today: string) {
   const values = blockHoldingValues(state);
-  const blocks = ['V3', 'GOLD', 'HEALTHCARE', 'BITCOIN'] as const;
-  const missing = blocks.filter(block => !values.has(block));
-  const arrived = new Set(state.plans.filter(plan => plan.month <= today.slice(0, 7)).map(plan => plan.id));
-  const pending = state.plans.filter(plan => arrived.has(plan.id)).reduce((sum, plan) => {
-    const executed = state.operations.filter(op => op.planId === plan.id && op.block !== 'STOCK')
-      .reduce((total, op) => total + op.executedCents, 0);
-    return sum + Math.max(0, plan.totalCents - plan.blockTargets.STOCK - executed);
-  }, 0);
+  const blocks = GLOBAL_BLOCKS.filter(block => state.config.weightsBps[block] > 0);
+  const hasSelectedStock = state.instruments.some(instrument => instrument.kind === 'STOCK');
+  const missing = blocks.filter(block => !values.has(block) && !(block === 'STOCK' && !hasSelectedStock));
+  const arrivedPlans = state.plans.filter(plan => plan.month <= today.slice(0, 7));
+  const arrivedPlanIds = new Set(arrivedPlans.map(plan => plan.id));
+  const pending = state.operations.filter(operation => operation.planId !== null && arrivedPlanIds.has(operation.planId))
+    .reduce((sum, operation) => sum + activeRemaining(operation), 0);
+  const reservedStock = arrivedPlans.reduce((sum, plan) => sum + plan.reservedStockCents, 0);
   const cashCents = bitcoinCash(state);
-  const baseCents = missing.length ? null : blocks.reduce((sum, block) => sum + values.get(block)!.amountCents, pending + cashCents);
+  const baseCents = missing.length ? null : [...values.values()].reduce((sum, value) => sum + value.amountCents, pending + reservedStock + cashCents);
   if (baseCents !== null) assertCents(baseCents, 'bitcoinBase');
   const bitcoin = values.get('BITCOIN');
   const weight = baseCents && bitcoin ? bitcoin.amountCents / baseCents : null;

@@ -2,7 +2,7 @@ import { BitcoinComponent } from './bitcoin';
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import type { GlobalBlock, GlobalDashboard, GlobalOperation } from '@stable-funds/global';
+import { GLOBAL_BLOCK_NAMES, GLOBAL_BLOCKS, type GlobalBlock, type GlobalDashboard, type GlobalOperation } from '@stable-funds/global';
 import { DayPipe, MoneyPipe, QuantityPipe, RatioPipe, dayText, euros } from './format';
 import { GlobalExecutionDialogComponent } from './global-execution-dialog';
 import { GlobalStore } from './global-store';
@@ -47,6 +47,11 @@ const coreAssets: Record<string, string> = { WORLD: 'World', SP500: 'S&P 500', N
         <section class="panel plan-header" aria-labelledby="first-plan-title"><div class="plan-header-text"><h2 id="first-plan-title">Prepare su primer plan mensual</h2><p>Con la aportación configurada ({{ dashboard.config.monthlyTotalCents | money }}) se creará un paso por cada operación a hacer.</p></div>
           <form class="period-form" (ngSubmit)="createPlan()" #planForm="ngForm"><div class="field"><label for="plan-month">Mes del plan</label><input id="plan-month" name="month" type="month" [(ngModel)]="month" required [disabled]="store.busy()"></div><button type="submit" class="primary" [disabled]="planForm.invalid || store.busy()">Preparar plan</button></form>
         </section>
+      }
+      @if (dashboard.plan; as plan) {
+        @if (plan.allocationVersion !== dashboard.config.allocationVersion) {
+          <section class="notice warning" role="status"><strong>El plan {{ plan.month }} conserva la versión {{ plan.allocationVersion }}.</strong><p>La distribución activa es {{ dashboard.config.allocationVersion }}. Actualizar solo recalcula pasos pendientes; saldos y operaciones enviadas o realizadas se conservan.</p><button type="button" class="secondary" (click)="store.createMonthlyPlan(plan.month)" [disabled]="store.busy()">Aplicar la distribución activa a {{ plan.month }}</button>@if (store.mutationError()) { <p class="notice danger" role="alert">{{ store.mutationError() }}</p> }</section>
+        }
       }
 
       @if (steps().length) {
@@ -101,8 +106,8 @@ export class GlobalOverviewComponent {
   private readonly statusDialog = viewChild.required<ElementRef<HTMLDialogElement>>('statusDialog');
   readonly statusLabels = { CURRENT: 'Datos de mercado al día', STALE: 'Datos de mercado retrasados', UNAVAILABLE: 'Sin datos de mercado' };
   readonly stepLabels: Record<StepCard['status'], string> = { PENDING: 'Pendiente', SUBMITTED: 'Enviado, sin confirmar', PARTIALLY_EXECUTED: 'Ejecutado en parte', SETTLED: 'Hecho', HANDLED: 'Gestionado fuera de aquí', CANCELLED: 'Cancelado', FAILED: 'Fallido', BLOCKED: 'Sin configurar', OPTIONAL: 'En reserva' };
-  readonly blockNames: Record<GlobalBlock, string> = { V3: 'Núcleo V9', STOCK: 'Stock picking', HEALTHCARE: 'Salud', GOLD: 'Oro', BITCOIN: 'Bitcoin' };
-  private readonly blockOrder: readonly GlobalBlock[] = ['V3', 'STOCK', 'HEALTHCARE', 'GOLD', 'BITCOIN'];
+  readonly blockNames = GLOBAL_BLOCK_NAMES;
+  private readonly blockOrder: readonly GlobalBlock[] = GLOBAL_BLOCKS;
   private readonly today = new Date().toISOString().slice(0, 10);
   readonly currentMonth = this.today.slice(0, 7);
   month = this.currentMonth;

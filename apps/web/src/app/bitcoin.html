@@ -19,7 +19,7 @@
   @if (btc.missing.length) {
     <p class="hint">Falta valorar {{ missing() }} para calcular el peso. <a routerLink="/analisis">Actualizar bloques</a></p>
   } @else {
-    <p class="hint">{{ btc.valueCents | money }} en bitcoin a {{ btc.asOf | day }} sobre {{ btc.baseCents | money }} sin stock picking, incluido el efectivo pendiente. Valoraciones desde {{ btc.oldest | day }}.</p>
+    <p class="hint">{{ btc.valueCents | money }} en bitcoin a {{ btc.asOf | day }} sobre {{ btc.baseCents | money }} incluyendo todos los bloques, la reserva de stock picking y el efectivo pendiente. Valoraciones desde {{ btc.oldest | day }}.</p>
   }
   <p class="hint">Se propone vender desde el 2,5 % y se avisa al 4 %. Depende de los saldos que registre. Sin seguimiento en tiempo real ni órdenes automáticas.</p>
   @if (btc.cashCents) {

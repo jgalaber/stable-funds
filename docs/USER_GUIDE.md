@@ -23,17 +23,20 @@ Si un paso quedó sin instrumento, la página muestra un asistente: revisa los i
 
 ## Pasos: plan mensual
 
-Cada plan reparte la aportación configurable entre cinco bloques: Núcleo V9 60 %, Stock picking 18 %, Salud 10 %, Oro 10 % y Bitcoin 2 %. Los planes ya preparados conservan su importe. El núcleo consume el objetivo del motor V9 existente; sus defensas no liquidan los otros bloques.
+La distribución global es configurable por versión. En instalaciones nuevas, **V2 · Diversificación geográfica** es la predeterminada: 60 % núcleo V9, 13 % stock picking, 5 % salud, 10 % oro, 5 % MSCI Europe, 5 % mercados emergentes y 2 % bitcoin. **V1 · Original** conserva 60/18/10/10/2. Las copias anteriores sin versión se reconocen como V1 y migran el objetivo activo a V2 al abrirse o restaurarse; sus planes históricos conservan su versión.
+El cambio de V1 a V2 solo modifica el objetivo prospectivo. No cambia saldos reales ni reescribe los pasos de un mes ya preparado. La página Instrumentos permite elegir la versión y aplicar explícitamente la distribución activa al plan actual; solo se regeneran pasos pendientes. Los pasos enviados o realizados conservan importe e historial. La variante C (8 % stock picking y 10 % salud) es una sensibilidad de investigación, no una opción de producción.
+En V2, Europa y emergentes tienen pasos de aportación propios. Configura nombre, entidad, ISIN y tipo de fondo/ETF en Instrumentos; sin instrumento confirmado, el paso permanece pendiente y no ejecutable. El instrumento aparece como tarjeta en Mi cartera cuando se añade a la configuración; una posición real desconocida no se supone cero.
 
 **Pasos** muestra una tarjeta por acción con importe, instrucciones numeradas y botón de marcaje. Marca primero **Enviado** y, cuando se ejecute realmente, **Realizado**. Una ejecución parcial deja el resto pendiente; una tarjeta liquidada muestra un check. Preparar o marcar pasos nunca envía dinero ni órdenes al bróker.
 
 - Sin instrumento confirmado o mercado suficiente, el paso indica qué falta y no ofrece una ejecución ficticia. **Con datos V9 retrasados o ausentes no se genera ninguna suscripción V9 ni se convierte el presupuesto en monetario.** Al recuperar datos actuales, los pasos pendientes se regeneran con el objetivo real.
 
-La fecha mínima de un paso V9 es la sesión siguiente a su **señal del motor**, no la siguiente a la última descarga. Los pasos de salud, oro y bitcoin usan la próxima aportación del calendario.
+La fecha mínima de un paso V9 es la sesión siguiente a su **señal del motor**, no la siguiente a la última descarga. Los pasos de salud, oro, Europa, emergentes y bitcoin usan la próxima aportación del calendario.
 - Una nueva sesión revisa solo los pasos pendientes; los enviados o ejecutados se conservan. Si un envío fue erróneo y aún no se ha ejecutado, puedes **Cancelarlo**: deja de aparecer en el plan activo, conserva su historial y el plan pendiente se regenera con la señal vigente.
 - No se permite registrar una ejecución con fecha futura ni anterior a la mínima del paso.
 - Cancelar o marcar fallida requiere un motivo y conserva el historial. Corregir una ejecución liquidada añade un registro, no reescribe los anteriores.
 - Stock picking sin acción seleccionada queda como reserva, sin inventar compras. Usa **Marcar como gestionado** si lo gestionas fuera de Stable Funds: muestra un check, se guarda por mes y no crea operaciones ni cambia la reserva. Puedes deshacerlo.
+- Bitcoin: el peso usa las valoraciones de todos los bloques, más las reservas de stock y operaciones pendientes de meses empezados; los planes futuros no cuentan. Sin datos suficientes no se estima el peso ni se propone una venta. La reserva fiscal y los costes se excluyen del neto reinvertible; la aplicación no calcula impuestos.
 - Un plan cuenta como aportado desde el primer día de su mes; antes solo suma lo ejecutado realmente. Los registros independientes de Mi cartera se contabilizan aparte.
 
 ## Señales

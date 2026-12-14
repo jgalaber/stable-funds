@@ -28,7 +28,7 @@ export class BitcoinComponent {
   readonly store = inject(GlobalStore);
   readonly dashboard = computed(() => this.store.dashboard().data!);
   readonly review = computed(() => this.dashboard().bitcoin);
-  readonly names: Record<string, string> = { V3: 'V9', HEALTHCARE: 'Salud', GOLD: 'Oro', BITCOIN: 'Bitcoin', WORLD: 'MSCI World', SP500: 'S&P 500', NASDAQ: 'Nasdaq 100', CASH: 'Monetario EUR' };
+  readonly names: Record<string, string> = { V3: 'V9', STOCK: 'Stock picking', HEALTHCARE: 'Salud', GOLD: 'Oro', EUROPE: 'MSCI Europe', EMERGING_MARKETS: 'Mercados emergentes', BITCOIN: 'Bitcoin', WORLD: 'MSCI World', SP500: 'S&P 500', NASDAQ: 'Nasdaq 100', CASH: 'Monetario EUR' };
   readonly missing = computed(() => this.review().missing.map(key => this.names[key]).join(', '));
   readonly positions = computed(() => this.store.instruments().filter(i => i.asset === 'BITCOIN').flatMap(i => {
     const holding = this.dashboard().holdings.find(h => h.instrumentId === i.id);

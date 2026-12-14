@@ -9,7 +9,7 @@ import { MonthlyPlanService } from './monthly-plan.js';
 import { ProjectionService } from './projection.js';
 import { RebalancingService } from './rebalancing.js';
 import type {
-  BitcoinSaleInput, ExecutionInput, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState, HoldingInput, HoldingRecord,
+  BitcoinSaleInput, ExecutionInput, GlobalAllocationVersion, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState, HoldingInput, HoldingRecord,
   GlobalValuation, Instrument, InstrumentInput, MonthlyPlan, ProjectionPoint, ProjectionScenario, RebalanceProposal,
 } from './types.js';
 import { assertCents, assertMonth, copy } from './utils.js';
@@ -25,23 +25,25 @@ export interface GlobalPortfolioEngineOptions {
 
 export class GlobalPortfolioEngine {
   private current: GlobalState;
-  private readonly allocation: AllocationService;
+  private allocation: AllocationService;
   private readonly ledger: ExecutionLedger;
-  private readonly plans: MonthlyPlanService;
+  private plans: MonthlyPlanService;
   private readonly rebalancing: RebalancingService;
   private readonly valuation: PortfolioValuationService;
   private readonly projections = new ProjectionService();
   private readonly now: () => Date;
   private readonly evaluation?: GlobalPortfolioEngineOptions['evaluation'];
+  private readonly monthOpening?: (month: string) => string;
   private readonly performance?: GlobalPortfolioEngineOptions['performance'];
 
   constructor(state: GlobalState = initialGlobalState(), options: GlobalPortfolioEngineOptions = {}) {
     if (state.schemaVersion !== 1 || state.config.id !== 'GLOBAL_PORTFOLIO_V1') throw new RangeError('Unsupported global state');
-    this.allocation = new AllocationService(state.config.weightsBps);
+    this.allocation = new AllocationService(state.config.allocationVersion);
     assertCents(state.config.monthlyTotalCents, 'monthlyTotalCents');
     assertCents(state.stockReserveCents, 'stockReserveCents');
     new InstrumentRegistry(state.instruments);
     if (state.config.v3.monthlyContributionCents !== this.allocation.v3Budget(state.config)) throw new RangeError('V3 budget must be exactly 60% of the global monthly total');
+    this.monthOpening = options.monthOpening;
     this.now = options.now ?? (() => new Date());
     this.current = copy({ ...state, holdingRecords: state.holdingRecords ?? [] });
     validateBitcoin(this.current, this.now().toISOString().slice(0, 10));
@@ -49,7 +51,7 @@ export class GlobalPortfolioEngine {
     this.evaluation = options.evaluation;
     this.performance = options.performance;
     this.ledger = new ExecutionLedger(this.now);
-    this.plans = new MonthlyPlanService(this.allocation, this.ledger, this.now, options.monthOpening);
+    this.plans = new MonthlyPlanService(this.allocation, this.ledger, this.now, this.monthOpening);
     this.rebalancing = new RebalancingService(this.now);
     this.valuation = new PortfolioValuationService(undefined, this.now);
   }
@@ -70,6 +72,19 @@ export class GlobalPortfolioEngine {
       v3: { ...this.current.config.v3, monthlyContributionCents: this.allocation.allocateMonthly(cents).V3 },
     };
     this.current = { ...this.current, config };
+    return copy(config);
+  }
+  updateAllocationVersion(allocationVersion: GlobalAllocationVersion): GlobalConfig {
+    const allocation = new AllocationService(allocationVersion);
+    const config: GlobalConfig = {
+      ...this.current.config,
+      allocationVersion,
+      weightsBps: allocation.weightsBps,
+      v3: { ...this.current.config.v3, monthlyContributionCents: allocation.allocateMonthly(this.current.config.monthlyTotalCents).V3 },
+    };
+    this.current = { ...this.current, config };
+    this.allocation = allocation;
+    this.plans = new MonthlyPlanService(allocation, this.ledger, this.now, this.monthOpening);
     return copy(config);
   }
 

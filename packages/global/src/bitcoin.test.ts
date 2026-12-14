@@ -12,21 +12,22 @@ const input = { effectiveAt, instrumentId: 'bitcoin-etp', grossCents: 20000, cos
 function example(btc = 40000, market = evaluation) {
   const engine = new GlobalPortfolioEngine(initialGlobalState(), { now, evaluation: market });
   engine.recordHolding({ effectiveAt, instrumentId: 'bitcoin-etp', kind: 'OPENING', valueCents: btc, investedCents: 20000 });
-  for (const [block, amountCents] of [['BITCOIN', btc], ['STOCK', 200000], ['V3', 800000 - btc], ['GOLD', 100000], ['HEALTHCARE', 100000]] as const) {
+  for (const [block, amountCents] of [['BITCOIN', btc], ['STOCK', 200000], ['V3', 800000 - btc], ['GOLD', 100000], ['HEALTHCARE', 100000], ['EUROPE', 50000], ['EMERGING_MARKETS', 50000]] as const) {
     engine.recordValuation({ block, amountCents, effectiveAt });
   }
   return engine;
 }
 
 describe('Bitcoin to V9', () => {
-  it('uses the unrounded sleeve weight, no stock picking or future contributions', () => {
-    expect(example(24999).getDashboard().bitcoin.suggestedCents).toBe(0);
-    expect(example(25000).getDashboard().bitcoin.suggestedCents).toBe(5000);
+  it('uses the full portfolio for the unrounded 2.5% threshold and excludes future contributions', () => {
+    expect(example(32499).getDashboard().bitcoin.suggestedCents).toBe(0);
+    expect(example(32500).getDashboard().bitcoin.suggestedCents).toBe(6500);
     const engine = example();
     engine.createMonthlyPlan('2027-01');
-    expect(engine.getDashboard().bitcoin).toMatchObject({ weight: 0.04, baseCents: 1000000, suggestedCents: 20000 });
+    expect(engine.getDashboard().bitcoin).toMatchObject({ baseCents: 1300000, suggestedCents: 14000 });
+    expect(engine.getDashboard().bitcoin.weight).toBeCloseTo(40000 / 1300000);
     engine.createMonthlyPlan('2026-12');
-    expect(engine.getDashboard().bitcoin.baseCents).toBe(1082000);
+    expect(engine.getDashboard().bitcoin.baseCents).toBe(1400000);
     const plans = engine.state.plans;
     engine.recordBitcoinSale(input);
     engine.refreshPlan('global-2026-12');
@@ -39,8 +40,8 @@ describe('Bitcoin to V9', () => {
     const dash = engine.getDashboard();
     expect(dash.holdings.find(h => h.instrumentId === input.instrumentId)).toMatchObject({ investedCents: 10000, valueCents: 20000 });
     expect(dash.bitcoin.sales[0]).toMatchObject({ gainCents: 9900, netCents: 18000 });
-    expect(dash.bitcoin).toMatchObject({ baseCents: 998000, cashCents: 18000, valueCents: 20000 });
-    const check = { contributedCents: 20000, currentValueCents: 1198000 };
+    expect(dash.bitcoin).toMatchObject({ baseCents: 1298000, cashCents: 18000, valueCents: 20000 });
+    const check = { contributedCents: 20000, currentValueCents: 1298000 };
     expect(dash.performance).toMatchObject({ ...check, pendingCents: 18000 });
     const orders = dash.bitcoin.sales[0]!.orders;
     expect(Object.fromEntries(orders.map(o => [o.asset, o.targetCents]))).toEqual({ WORLD: 4500, SP500: 4500, NASDAQ: 9000 });
@@ -53,7 +54,7 @@ describe('Bitcoin to V9', () => {
       engine.confirmOperation(order.id, { amountCents: order.remainingCents, effectiveAt });
     }
     expect(engine.getDashboard().performance).toMatchObject({ ...check, pendingCents: 0 });
-    expect(engine.getDashboard().bitcoin).toMatchObject({ cashCents: 0, baseCents: 998000, valueCents: 20000 });
+    expect(engine.getDashboard().bitcoin).toMatchObject({ cashCents: 0, baseCents: 1298000, valueCents: 20000 });
   });
 
   it('keeps stale proceeds in cash, prepares once and honors the execution date', () => {
@@ -99,6 +100,8 @@ it('keeps the annual review balanced without generating a second bitcoin sale', 
   const engine = example();
   engine.saveInstrument({ id: 'test-stock', asset: 'STOCK:AAPL', isin: 'US0378331005', name: 'Test', entity: 'Test', kind: 'STOCK', currency: 'USD', taxDeferred: false, costBps: null });
   engine.saveInstrument({ ...engine.state.instruments[0]!, asset: 'HEALTHCARE', isin: 'LU0880062913', id: 'test-health' });
+  engine.saveInstrument({ ...engine.state.instruments[0]!, asset: 'EUROPE', isin: 'IE00B4K48X80', id: 'test-europe' });
+  engine.saveInstrument({ ...engine.state.instruments[0]!, asset: 'EMERGING_MARKETS', isin: 'IE00B3VVMM84', id: 'test-em' });
   const review = engine.annualReview();
   expect(review.available).toBe(true);
   expect(review.operations.length).toBeGreaterThan(0);

@@ -3,7 +3,7 @@ import { AllocationService, apportion } from './allocation.js';
 import { ExecutionLedger } from './execution-ledger.js';
 import { InstrumentRegistry } from './instruments.js';
 import type { GlobalAsset, GlobalBlock, GlobalOperation, GlobalState, MonthlyPlan, OperationType } from './types.js';
-import { activeRemaining, assertDate, assertMonth, copy } from './utils.js';
+import { activeRemaining, assertDate, assertMonth, copy, GLOBAL_BLOCKS } from './utils.js';
 import type { V3Evaluation } from './v3.js';
 
 interface DesiredOperation {
@@ -90,7 +90,7 @@ export class MonthlyPlanService {
     next.stockReserveCents = stockReserveCents;
     const operationIds = next.operations.filter(operation => operation.planId === planId).map(operation => operation.id);
     const plan = this.summary(next.operations, {
-      id: planId, month, totalCents, blockTargets,
+      id: planId, month, allocationVersion: this.allocation.allocationVersion, totalCents, blockTargets,
       operationIds, reservedStockCents,
     });
     const planIndex = next.plans.findIndex(item => item.id === planId);
@@ -142,7 +142,7 @@ export class MonthlyPlanService {
 
     const stock = registry.selectedStock();
     if (stock && targets.STOCK > 0) operations.push(this.simple('STOCK', stock.asset, stock, targets.STOCK, contributionDate));
-    for (const block of ['HEALTHCARE', 'GOLD', 'BITCOIN'] as const) {
+    for (const block of GLOBAL_BLOCKS.filter(block => block !== 'V3' && block !== 'STOCK')) {
       if (targets[block] === 0) continue;
       const instrument = registry.forAsset(block);
       operations.push(this.simple(block, block, instrument, targets[block], contributionDate));
@@ -158,7 +158,7 @@ export class MonthlyPlanService {
       block, asset, instrumentId: instrument?.id ?? null,
       type: instrument?.kind === 'FUND' ? 'SUBSCRIPTION' : 'PURCHASE',
       targetCents, notBefore, signalSession: null,
-      reason: instrument ? 'GLOBAL_PORTFOLIO_V1 monthly allocation' : `${block} is not configured; pending without an executable order`,
+      reason: instrument ? `GLOBAL_PORTFOLIO_${this.allocation.allocationVersion} monthly allocation` : `${block} is not configured; pending without an executable order`,
     };
   }
 
@@ -190,7 +190,7 @@ export class MonthlyPlanService {
     const status = pendingCents === 0 ? 'COMPLETE' :
       own.every(operation => operation.executions.length === 0) && active.every(operation => operation.status === 'PENDING' && operation.notBefore > today) ? 'FORECAST' : 'OPEN';
     return {
-      id: plan.id, month: plan.month, totalCents: plan.totalCents, blockTargets: plan.blockTargets,
+      id: plan.id, month: plan.month, allocationVersion: plan.allocationVersion, totalCents: plan.totalCents, blockTargets: plan.blockTargets,
       operationIds: plan.operationIds, executedCents, pendingCents,
       reservedStockCents: plan.reservedStockCents, status,
     };

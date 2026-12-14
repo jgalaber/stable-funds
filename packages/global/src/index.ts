@@ -1,6 +1,7 @@
 export { saleAmounts, validateBitcoin } from './bitcoin.js';
 export { AllocationService, apportion } from './allocation.js';
-export { DEFAULT_GLOBAL_CONFIG, DEFAULT_INSTRUMENTS, GLOBAL_WEIGHTS_BPS, initialGlobalState } from './config.js';
+export { DEFAULT_GLOBAL_CONFIG, DEFAULT_INSTRUMENTS, GLOBAL_ALLOCATION_OPTIONS, GLOBAL_BLOCK_NAMES, GLOBAL_WEIGHTS_BPS, GLOBAL_WEIGHTS_V1_BPS, initialGlobalState } from './config.js';
+export { GLOBAL_BLOCKS } from './utils.js';
 export { GlobalPortfolioEngine, type GlobalPortfolioEngineOptions } from './engine.js';
 export { ExecutionLedger } from './execution-ledger.js';
 export { validateHoldingRecords } from './holdings.js';

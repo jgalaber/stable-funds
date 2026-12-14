@@ -2,7 +2,7 @@ import type { ExecutionRecord, GlobalBlock, GlobalState, HoldingInput, HoldingRe
 import { assertCents, assertDate, GLOBAL_BLOCKS } from './utils.js';
 
 export function instrumentBlock(asset: string): GlobalBlock {
-  return asset.startsWith('STOCK:') ? 'STOCK' : ['HEALTHCARE', 'GOLD', 'BITCOIN'].includes(asset) ? asset as GlobalBlock : 'V3';
+  return asset.startsWith('STOCK:') ? 'STOCK' : ['HEALTHCARE', 'GOLD', 'EUROPE', 'EMERGING_MARKETS', 'BITCOIN'].includes(asset) ? asset as GlobalBlock : 'V3';
 }
 
 interface Flow { costDelta?: number; bitcoin?: boolean; instrumentId: string; block: GlobalBlock; amountCents: number; execution: ExecutionRecord; external: boolean }

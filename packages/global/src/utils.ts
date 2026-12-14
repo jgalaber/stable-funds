@@ -1,6 +1,6 @@
 import type { GlobalBlock, GlobalOperation } from './types.js';
 
-export const GLOBAL_BLOCKS = ['V3', 'STOCK', 'HEALTHCARE', 'GOLD', 'BITCOIN'] as const satisfies readonly GlobalBlock[];
+export const GLOBAL_BLOCKS = ['V3', 'STOCK', 'HEALTHCARE', 'GOLD', 'EUROPE', 'EMERGING_MARKETS', 'BITCOIN'] as const satisfies readonly GlobalBlock[];
 
 export function assertCents(value: number, label: string): void {
   if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(`${label} must be non-negative safe integer cents`);

@@ -21,16 +21,16 @@ describe('ExecutionLedger', () => {
     const id = world(engine).id;
     const submitted = engine.submitOperation(id, { amountCents: 60000, effectiveAt: '2026-01-16', units: '10', price: 60, feesCents: 20, notes: 'broker order' });
     expect(submitted).toMatchObject({ status: 'SUBMITTED', targetCents: 60000, executedCents: 0, remainingCents: 60000, settlementDue: '2026-01-16' });
-    expect(engine.createMonthlyPlan('2026-01').pendingCents).toBe(82000);
+    expect(engine.createMonthlyPlan('2026-01').pendingCents).toBe(87000);
     const partial = engine.confirmOperation(id, { amountCents: 20000, effectiveAt: '2026-01-17', units: '3.333', price: 60, feesCents: 10 });
     expect(partial).toMatchObject({ status: 'PARTIALLY_EXECUTED', executedCents: 20000, remainingCents: 40000 });
     expect(partial.executions).toHaveLength(1);
     expect(engine.createMonthlyPlan('2026-01').executedCents).toBe(20000);
-    expect(engine.createMonthlyPlan('2026-01').pendingCents).toBe(62000);
+    expect(engine.createMonthlyPlan('2026-01').pendingCents).toBe(67000);
     const settled = engine.confirmOperation(id, { amountCents: 40000, effectiveAt: '2026-01-18', units: '6.667', price: 60 });
     expect(settled).toMatchObject({ status: 'SETTLED', executedCents: 60000, remainingCents: 0, settlementDue: null });
     expect(settled.executions.map(record => record.id)).toEqual([`${id}:execution:1`, `${id}:execution:2`]);
-    expect(engine.createMonthlyPlan('2026-01').pendingCents).toBe(22000);
+    expect(engine.createMonthlyPlan('2026-01').pendingCents).toBe(27000);
   });
 
   it('is idempotent for submission retries and identical execution retries', () => {

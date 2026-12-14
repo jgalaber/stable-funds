@@ -1,13 +1,7 @@
-import { GLOBAL_WEIGHTS_BPS } from './config.js';
-import type { GlobalBlock, GlobalConfig } from './types.js';
+import { GLOBAL_WEIGHTS_BPS, GLOBAL_WEIGHTS_V1_BPS } from './config.js';
+import type { GlobalAllocationVersion, GlobalBlock, GlobalConfig } from './types.js';
 import { assertCents, GLOBAL_BLOCKS } from './utils.js';
 
-function validateWeights(weights: Readonly<Record<GlobalBlock, number>>): void {
-  const sum = GLOBAL_BLOCKS.reduce((total, block) => total + weights[block], 0);
-  if (sum !== 10000 || GLOBAL_BLOCKS.some(block => !Number.isSafeInteger(weights[block]) || weights[block] < 0)) {
-    throw new RangeError('Global weights must be non-negative integer basis points summing to 10000');
-  }
-}
 
 /** Largest-remainder apportionment without multiplying the full amount by a weight. */
 export function apportion<T extends string>(totalCents: number, weights: Readonly<Record<T, number>>, keys: readonly T[]): Record<T, number> {
@@ -33,14 +27,11 @@ export function apportion<T extends string>(totalCents: number, weights: Readonl
 }
 
 export class AllocationService {
-  readonly weightsBps = GLOBAL_WEIGHTS_BPS;
+  readonly weightsBps: Readonly<Record<GlobalBlock, number>>;
 
-  constructor(weightsBps: Readonly<Record<GlobalBlock, number>> = GLOBAL_WEIGHTS_BPS) {
-    validateWeights(weightsBps);
-    if (GLOBAL_BLOCKS.some(block => weightsBps[block] !== GLOBAL_WEIGHTS_BPS[block])) {
-      throw new RangeError('GLOBAL_PORTFOLIO_V1 weights are frozen');
-    }
-    this.weightsBps = Object.freeze({ ...weightsBps });
+  constructor(readonly allocationVersion: GlobalAllocationVersion = 'V2') {
+    if (allocationVersion !== 'V1' && allocationVersion !== 'V2') throw new RangeError('Unknown global allocation version');
+    this.weightsBps = allocationVersion === 'V1' ? GLOBAL_WEIGHTS_V1_BPS : GLOBAL_WEIGHTS_BPS;
   }
 
   allocateMonthly(totalCents: number): Record<GlobalBlock, number> {
@@ -48,6 +39,9 @@ export class AllocationService {
   }
 
   v3Budget(config: GlobalConfig): number {
+    if (config.allocationVersion !== this.allocationVersion || GLOBAL_BLOCKS.some(block => config.weightsBps[block] !== this.weightsBps[block])) {
+      throw new RangeError('Allocation version does not match configuration');
+    }
     return this.allocateMonthly(config.monthlyTotalCents).V3;
   }
 }

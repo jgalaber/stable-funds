@@ -3,9 +3,10 @@ import { IDBFactory, IDBObjectStore } from 'fake-indexeddb';
 import type { WeightsBps } from '@stable-funds/contracts';
 import type { LocalBackup } from '@stable-funds/contracts/local';
 import { NASDAQ15_CONFIG, NASDAQ15_DCA100_CONFIG, V9_CONFIG } from '@stable-funds/domain';
-import { BrowserStorage } from '@stable-funds/infrastructure/browser';
 import { configHash } from '@stable-funds/backtest';
 import type { GlobalState, V3Evaluation } from '@stable-funds/global';
+import { GLOBAL_WEIGHTS_BPS, GLOBAL_WEIGHTS_V1_BPS, GlobalPortfolioEngine, initialGlobalState } from '@stable-funds/global';
+import { BrowserStorage } from '@stable-funds/infrastructure';
 import { BrowserWorkspace } from './browser.js';
 import { GlobalWorkspace, type GlobalBackup } from './global.js';
 
@@ -48,7 +49,7 @@ describe('GlobalWorkspace persistence', () => {
     const repaired = state(workspace);
     const active = repaired.operations.filter(o => o.status === 'PENDING');
     expect(active.filter(o => o.block !== 'V3').map(o => [o.asset, o.notBefore])).toEqual([
-      ['HEALTHCARE', '2026-12-01'], ['GOLD', '2026-12-01'], ['BITCOIN', '2026-12-01'],
+      ['HEALTHCARE', '2026-12-01'], ['GOLD', '2026-12-01'], ['EUROPE', '2026-12-01'], ['EMERGING_MARKETS', '2026-12-01'], ['BITCOIN', '2026-12-01'],
     ]);
     expect(active.find(o => o.block === 'V3')?.notBefore).toBe('2026-12-14');
     expect(repaired.plans[0]?.totalCents).toBe(100000);
@@ -56,7 +57,7 @@ describe('GlobalWorkspace persistence', () => {
     expect(state(workspace)).toEqual(repaired);
     await workspace.mutate(service => service.createMonthlyPlan('2027-01'));
     const january = state(workspace).operations.filter(o => o.planId === 'global-2027-01');
-    expect(january).toHaveLength(4);
+    expect(january).toHaveLength(6);
     expect(january.filter(o => o.block !== 'V3').every(o => o.notBefore === '2027-01-04')).toBe(true);
     expect(state(workspace).plans[1]?.totalCents).toBe(120000);
   });
@@ -116,6 +117,76 @@ describe('GlobalWorkspace persistence', () => {
     const reopened = await GlobalWorkspace.open({ now: NOW });
     expect(state(reopened)).toEqual(after);
   });
+  it('migrates legacy V1 allocations to V2 without changing holdings or historical plans', async () => {
+    const workspace = await GlobalWorkspace.open({ now: NOW, evaluation: () => evaluation('2026-12-10', { WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 }) });
+    await workspace.mutate(service => {
+      service.updateAllocationVersion('V1');
+      service.createMonthlyPlan('2026-12');
+      service.recordHolding({ instrumentId: 'world-myinvestor', kind: 'OPENING', investedCents: 50000, valueCents: 60000, effectiveAt: '2026-12-10' });
+    });
+    const before = state(workspace);
+    const legacy = JSON.parse(workspace.exportJson()) as Record<string, unknown>;
+    const legacyConfig = legacy['config'] as Record<string, unknown>;
+    const weights = legacyConfig['weightsBps'] as Record<string, unknown>;
+    delete legacyConfig['allocationVersion'];
+    legacyConfig['weightsBps'] = Object.fromEntries(Object.entries(weights).filter(([block]) => block !== 'EUROPE' && block !== 'EMERGING_MARKETS'));
+    for (const plan of legacy['plans'] as Record<string, unknown>[]) {
+      delete plan['allocationVersion'];
+      const targets = plan['blockTargets'] as Record<string, unknown>;
+      plan['blockTargets'] = Object.fromEntries(Object.entries(targets).filter(([block]) => block !== 'EUROPE' && block !== 'EMERGING_MARKETS'));
+    }
+    await workspace.importJson(JSON.stringify(legacy));
+    const restored = state(workspace);
+    expect(restored.config.allocationVersion).toBe('V2');
+    expect(restored.config.weightsBps).toEqual(GLOBAL_WEIGHTS_BPS);
+    expect(restored.plans).toEqual(before.plans);
+    expect(restored.operations).toEqual(before.operations);
+    expect(restored.holdingRecords).toEqual(before.holdingRecords);
+
+    expect(restored.plans[0]?.allocationVersion).toBe('V1');
+    const plan = await workspace.mutate(service => service.createMonthlyPlan('2027-01'));
+    expect(plan).toMatchObject({ allocationVersion: 'V2', blockTargets: { V3: 60000, STOCK: 13000, HEALTHCARE: 5000, GOLD: 10000, EUROPE: 5000, EMERGING_MARKETS: 5000, BITCOIN: 2000 } });
+    const future = state(workspace);
+    expect(future.operations.filter(item => item.planId === plan.id && item.block === 'EUROPE')).toHaveLength(1);
+    expect(future.operations.filter(item => item.planId === plan.id && item.block === 'EMERGING_MARKETS')).toHaveLength(1);
+  });
+  it('updates persisted unversioned V1 portfolios at startup without touching holdings or V1 plans', async () => {
+    const initial = initialGlobalState();
+    const v1State = { ...initial, config: { ...initial.config, allocationVersion: 'V1' as const, weightsBps: GLOBAL_WEIGHTS_V1_BPS } };
+    const engine = new GlobalPortfolioEngine(v1State, { now: NOW, evaluation: () => evaluation('2026-12-10', { WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 }) });
+    engine.createMonthlyPlan('2026-12');
+    engine.recordHolding({ instrumentId: 'world-myinvestor', kind: 'OPENING', investedCents: 50000, valueCents: 60000, effectiveAt: '2026-12-10' });
+    const before = engine.exportBackup();
+    const legacy = JSON.parse(JSON.stringify(before)) as Record<string, unknown>;
+    const config = legacy['config'] as Record<string, unknown>;
+    const weights = config['weightsBps'] as Record<string, unknown>;
+    delete config['allocationVersion'];
+    config['weightsBps'] = Object.fromEntries(Object.entries(weights).filter(([block]) => block !== 'EUROPE' && block !== 'EMERGING_MARKETS'));
+    for (const plan of legacy['plans'] as Record<string, unknown>[]) {
+      delete plan['allocationVersion'];
+      const targets = plan['blockTargets'] as Record<string, unknown>;
+      plan['blockTargets'] = Object.fromEntries(Object.entries(targets).filter(([block]) => block !== 'EUROPE' && block !== 'EMERGING_MARKETS'));
+    }
+    await (await BrowserStorage.open()).commitGlobal(0, legacy as unknown as GlobalState);
+
+    const migrated = await GlobalWorkspace.open({ now: NOW, evaluation: () => evaluation('2026-12-10', { WORLD: 8500, SP500: 0, NASDAQ: 1500, CASH: 0 }) });
+    const after = state(migrated);
+    expect(after.config.allocationVersion).toBe('V2');
+    expect(after.config.weightsBps).toEqual(GLOBAL_WEIGHTS_BPS);
+    expect(after.plans).toEqual(before.plans);
+    expect(after.plans[0]?.allocationVersion).toBe('V1');
+    expect(after.operations).toEqual(before.operations);
+    expect(after.holdingRecords).toEqual(before.holdingRecords);
+    const persisted = await (await BrowserStorage.open()).loadGlobal();
+    expect(persisted.global.config.allocationVersion).toBe('V2');
+    expect(persisted.global.plans).toEqual(after.plans);
+  });
+  it('keeps an explicitly selected V1 allocation on reopen', async () => {
+    const workspace = await GlobalWorkspace.open({ now: NOW });
+    await workspace.mutate(service => service.updateAllocationVersion('V1'));
+    const reopened = await GlobalWorkspace.open({ now: NOW });
+    expect(state(reopened).config.allocationVersion).toBe('V1');
+  });
 
 
   it('corrects stale pending cash allocation on reopen without touching submitted steps', async () => {
@@ -137,7 +208,7 @@ describe('GlobalWorkspace persistence', () => {
     const corrected = reopened.service.exportBackup();
     expect(corrected.operations.find(operation => operation.id === submitted.id)).toEqual(submitted);
     expect(corrected.operations.filter(operation => operation.status !== 'SUPERSEDED' && operation.block === 'V3').map(operation => [operation.asset, operation.targetCents])).toEqual([['CASH', 60000]]);
-    expect(dashboard.plan?.pendingCents).toBe(82000);
+    expect(dashboard.plan?.pendingCents).toBe(87000);
   });
 
   it('round-trips an opening baseline covering existing monthly executions', async () => {

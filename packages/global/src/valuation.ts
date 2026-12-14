@@ -33,7 +33,7 @@ export class PerformanceAnalyticsService {
     const alphaSp500 = metrics?.annualizedTwr != null && sp500Metrics?.annualizedTwr != null ? metrics.annualizedTwr - sp500Metrics.annualizedTwr : null;
     const sharpeVsCash = metrics?.annualizedTwr != null && cashMetrics?.annualizedTwr != null && metrics.volatility !== null && metrics.volatility > 0
       ? (metrics.annualizedTwr - cashMetrics.annualizedTwr) / metrics.volatility : null;
-    const warnings = [...(base.currentValueCents === null ? ['Current value and profit require a valuation for every global block'] : [])];
+    const warnings = [...(base.currentValueCents === null ? ['Current value and profit require valuations for every active block'] : [])];
     if (history.length < 2) warnings.push('TWR, XIRR and risk metrics require at least two unitized portfolio observations');
     if (benchmarks.some(benchmark => benchmark.metrics === null)) warnings.push('Comparator metrics require matching portfolio dates and external contributions');
     if (!sp500Metrics) warnings.push('S&P 500 alpha requires matching dates and external contributions');
@@ -60,8 +60,9 @@ export class PortfolioValuationService {
     const reservedStockCents = state.plans.reduce((sum, plan) => sum + (arrived.has(plan.id) ? plan.reservedStockCents : 0), 0);
     assertCents(reservedStockCents, 'reservedStockCents');
     const latest = blockHoldingValues(state);
-    const complete = GLOBAL_BLOCKS.every(block => latest.has(block));
-    const investedCents = complete ? GLOBAL_BLOCKS.reduce((sum, block) => sum + latest.get(block)!.amountCents, 0) : null;
+    const required = GLOBAL_BLOCKS.filter(block => state.config.weightsBps[block] > 0);
+    const complete = required.every(block => latest.has(block));
+    const investedCents = complete ? [...latest.values()].reduce((sum, value) => sum + value.amountCents, 0) : null;
     const currentValueCents = investedCents === null ? null : investedCents + pendingCents + reservedStockCents;
     if (currentValueCents !== null) assertCents(currentValueCents, 'currentValueCents');
     const profitCents = currentValueCents === null ? null : currentValueCents - contributedCents;

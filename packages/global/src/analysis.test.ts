@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { NavPoint } from '@stable-funds/contracts';
 import {
-  GlobalPortfolioEngine, InstrumentRegistry, PerformanceAnalyticsService, ProjectionService,
+  GLOBAL_WEIGHTS_V1_BPS, GlobalPortfolioEngine, InstrumentRegistry, PerformanceAnalyticsService, ProjectionService,
   RebalancingService, initialGlobalState, type GlobalBlock, type PerformanceBase,
 } from './index.js';
 
 const now = () => new Date('2026-12-15T12:00:00Z');
 const stock = { id: 'apple-test', asset: 'STOCK:AAPL' as const, name: 'Synthetic stock fixture', isin: 'US0378331005', entity: 'Test broker', currency: 'USD' as const, kind: 'STOCK' as const, taxDeferred: false, costBps: null };
-const values: Record<GlobalBlock, number> = { V3: 58000, STOCK: 18000, HEALTHCARE: 10000, GOLD: 12000, BITCOIN: 2000 };
+const values: Record<GlobalBlock, number> = { V3: 58000, STOCK: 18000, HEALTHCARE: 10000, GOLD: 12000, EUROPE: 0, EMERGING_MARKETS: 0, BITCOIN: 2000 };
+function legacyState() {
+  const state = initialGlobalState();
+  return { ...state, config: { ...state.config, allocationVersion: 'V1' as const, weightsBps: GLOBAL_WEIGHTS_V1_BPS } };
+}
 function valuedEngine(): GlobalPortfolioEngine {
-  const engine = new GlobalPortfolioEngine(initialGlobalState(), { now });
+  const engine = new GlobalPortfolioEngine(legacyState(), { now });
   engine.saveInstrument(stock);
   for (const block of ['V3', 'STOCK', 'HEALTHCARE', 'GOLD', 'BITCOIN'] as const) engine.recordValuation({ block, amountCents: values[block], effectiveAt: '2026-12-14' });
   return engine;
@@ -75,8 +79,10 @@ describe('RebalancingService and PortfolioValuationService', () => {
     const state = initialGlobalState();
     const valuations = new RebalancingService(now).valuations(state);
     expect(valuations.every(item => item.valueCents === null && item.actualBps === null && item.targetCents === null && item.deviationCents === null)).toBe(true);
+    expect(valuations.find(item => item.block === 'EUROPE')).toMatchObject({ valueCents: null, targetBps: 500, targetCents: null, deviationCents: null });
     const engine = new GlobalPortfolioEngine(state, { now });
     expect(engine.annualReview(2026)).toMatchObject({ available: false, operations: [], contributionAlternativeCents: null });
+    expect(engine.annualReview(2026).reason).toContain('EUROPE');
     expect(engine.getDashboard().performance).toMatchObject({ currentValueCents: null, profitCents: null, returnRatio: null, metrics: null });
   });
 
@@ -85,7 +91,7 @@ describe('RebalancingService and PortfolioValuationService', () => {
     const review = engine.annualReview(2026);
     expect(review.available).toBe(true);
     expect(review.valuations.find(item => item.block === 'GOLD')).toMatchObject({ actualBps: 1200, targetBps: 1000, targetCents: 10000, deviationCents: 2000 });
-    expect(review.contributionAlternativeCents).toEqual({ V3: 14000, STOCK: 3600, HEALTHCARE: 2000, GOLD: 0, BITCOIN: 400 });
+    expect(review.contributionAlternativeCents).toEqual({ V3: 14000, STOCK: 3600, HEALTHCARE: 2000, GOLD: 0, EUROPE: 0, EMERGING_MARKETS: 0, BITCOIN: 400 });
     expect(review.operations).toHaveLength(2);
     expect(review.operations.find(item => item.block === 'GOLD')).toMatchObject({ type: 'SALE', amountCents: 2000, taxWarning: true });
     expect(review.operations.find(item => item.block === 'V3')).toMatchObject({ type: 'SUBSCRIPTION', amountCents: 2000, taxWarning: false });
@@ -102,7 +108,7 @@ describe('RebalancingService and PortfolioValuationService', () => {
   });
 
   it('does not invent stock or missing sale instruments for annual operations', () => {
-    const engine = new GlobalPortfolioEngine(initialGlobalState(), { now });
+    const engine = new GlobalPortfolioEngine(legacyState(), { now });
     for (const block of ['V3', 'STOCK', 'HEALTHCARE', 'GOLD', 'BITCOIN'] as const) {
       const amountCents = block === 'STOCK' ? 20000 : block === 'V3' ? 56000 : values[block];
       engine.recordValuation({ block, amountCents, effectiveAt: '2026-12-14' });
@@ -129,7 +135,7 @@ describe('RebalancingService and PortfolioValuationService', () => {
     before.confirmOperation(world.id, { amountCents: 22500, effectiveAt: '2026-12-16' });
     expect(before.getDashboard().performance).toMatchObject({ contributedCents: 22500, pendingCents: 0, reservedStockCents: 0 });
     const arrived = new GlobalPortfolioEngine(before.exportBackup(), { now: () => new Date('2027-01-20T12:00:00Z') });
-    expect(arrived.getDashboard().performance).toMatchObject({ contributedCents: 100000, pendingCents: 59500, reservedStockCents: 18000 });
+    expect(arrived.getDashboard().performance).toMatchObject({ contributedCents: 100000, pendingCents: 64500, reservedStockCents: 13000 });
   });
 });
 

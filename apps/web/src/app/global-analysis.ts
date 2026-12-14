@@ -1,7 +1,7 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import type { GlobalBlock, GlobalOperation } from '@stable-funds/global';
+import { GLOBAL_BLOCK_NAMES, GLOBAL_BLOCKS, type GlobalBlock, type GlobalOperation } from '@stable-funds/global';
 import { ConfirmDialogComponent } from './confirm-dialog';
 import { DayPipe, MoneyPipe, RatioPipe, cents, euroInput } from './format';
 import { FocusOnChangeDirective } from './focus';
@@ -19,13 +19,13 @@ import type { Problem } from './store';
     <app-resource-state [loading]="store.dashboard().loading" [error]="store.dashboard().error" />
     @if (store.dashboard().data; as dashboard) {
       <section class="metrics-grid" aria-label="Patrimonio y progreso global">
-        <article class="metric metric-hero"><p>Patrimonio global</p><strong>{{ dashboard.performance.currentValueCents | money }}</strong><small>Requiere valorar los cinco bloques; nunca se supone un valor cero.</small></article>
+        <article class="metric metric-hero"><p>Patrimonio global</p><strong>{{ dashboard.performance.currentValueCents | money }}</strong><small>Requiere valoraciones de todos los bloques activos y posiciones registradas.</small></article>
         <article class="metric"><p>Total aportado</p><strong>{{ dashboard.performance.contributedCents | money }}</strong><small>Planes de meses empezados y lo ya ejecutado de los futuros.</small></article>
         <article class="metric"><p>Beneficio / pérdida</p><strong [class.negative]="dashboard.performance.profitCents !== null && dashboard.performance.profitCents < 0">{{ dashboard.performance.profitCents | money }}</strong><small>Sólo con patrimonio disponible.</small></article>
         <article class="metric"><p>Reserva stock picking</p><strong>{{ dashboard.performance.reservedStockCents | money }}</strong><small>Acumulada mientras no haya una acción seleccionada.</small></article>
       </section>
 
-      <section class="panel" aria-labelledby="global-allocation-title"><div class="section-heading"><div><p class="eyebrow">PATRIMONIO Y PESOS</p><h2 id="global-allocation-title">Su cartera frente al objetivo</h2></div></div><p>Registre el valor real de cada bloque. Sin los cinco, pesos y desviaciones quedan sin calcular.</p>
+      <section class="panel" aria-labelledby="global-allocation-title"><div class="section-heading"><div><p class="eyebrow">PATRIMONIO Y PESOS · {{ dashboard.config.allocationVersion }}</p><h2 id="global-allocation-title">Su cartera frente al objetivo</h2></div></div><p>Registre el valor real de cada bloque activo. Sin valoraciones completas, pesos y desviaciones quedan sin calcular.</p>
         <div class="table-scroll" tabindex="0" role="region" aria-label="Valoración y pesos por bloque"><table><thead><tr><th scope="col">Bloque</th><th scope="col" class="numeric">Valor</th><th scope="col">Fecha</th><th scope="col" class="numeric">Peso real</th><th scope="col" class="numeric">Objetivo</th><th scope="col" class="numeric">Objetivo EUR</th><th scope="col" class="numeric">Desviación</th><th scope="col">Acción</th></tr></thead><tbody>@for (valuation of dashboard.valuations; track valuation.block) { <tr><th scope="row">{{ blockNames[valuation.block] }}</th><td class="numeric">{{ valuation.valueCents | money }}</td><td>{{ valuation.asOf | day }}</td><td class="numeric">{{ valuation.actualBps | ratio:true }}</td><td class="numeric">{{ valuation.targetBps | ratio:true }}</td><td class="numeric">{{ valuation.targetCents | money }}</td><td class="numeric">{{ valuation.deviationCents | money }}</td><td><button type="button" class="secondary" (click)="openValuation(valuation.block, valuation.valueCents)" [disabled]="store.busy()">Registrar valoración</button></td></tr> }</tbody></table></div>
       </section>
 
@@ -66,8 +66,8 @@ export class GlobalAnalysisComponent {
   private readonly valuationDialog = viewChild.required<ElementRef<HTMLDialogElement>>('valuationDialog');
   private readonly annualDialog = viewChild.required<ConfirmDialogComponent>('annualDialog');
   readonly operationStatus: Record<string, string> = { PENDING: 'Pendiente', SUBMITTED: 'Enviado · no ejecutado', PARTIALLY_EXECUTED: 'Parcialmente ejecutado', SETTLED: 'Liquidado', CANCELLED: 'Cancelado', FAILED: 'Fallido', SUPERSEDED: 'Sustituido' };
-  readonly blockNames: Record<GlobalBlock, string> = { V3: 'Núcleo V9', STOCK: 'Stock picking', HEALTHCARE: 'Salud', GOLD: 'Oro', BITCOIN: 'Bitcoin' };
-  private readonly blockOrder: readonly GlobalBlock[] = ['V3', 'STOCK', 'HEALTHCARE', 'GOLD', 'BITCOIN'];
+  readonly blockNames = GLOBAL_BLOCK_NAMES;
+  private readonly blockOrder: readonly GlobalBlock[] = GLOBAL_BLOCKS;
   readonly v3Assets = ['WORLD', 'SP500', 'NASDAQ', 'CASH'] as const;
   readonly coreNames = { WORLD: 'MSCI World', SP500: 'S&P 500', NASDAQ: 'Nasdaq 100', CASH: 'Monetario' };
   deviationBps(asset: typeof this.v3Assets[number]): number | null {

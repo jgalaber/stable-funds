@@ -1,6 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { GlobalWorkspace } from '@stable-funds/application/global';
-import type { BitcoinSaleInput, ExecutionInput, GlobalBlock, GlobalDashboard, HoldingInput, Instrument, InstrumentInput, ProjectionScenario } from '@stable-funds/global';
+import type { BitcoinSaleInput, ExecutionInput, GlobalAllocationVersion, GlobalBlock, GlobalDashboard, HoldingInput, Instrument, InstrumentInput, ProjectionScenario } from '@stable-funds/global';
 import { errorMessage, type Resource } from './store';
 
 const empty = <T>(): Resource<T> => ({ data: null, loading: false, error: null });
@@ -53,6 +53,9 @@ export class GlobalStore {
   updateMonthlyTotal(cents: number): Promise<boolean> {
     return this.run(service => service.updateMonthlyTotal(cents), 'Aportación mensual global guardada. Los planes ya creados conservan sus importes.');
   }
+  updateAllocationVersion(version: GlobalAllocationVersion): Promise<boolean> {
+    return this.run(service => service.updateAllocationVersion(version), 'Distribución guardada para los próximos planes. Los planes existentes, saldos y operaciones registradas no se han modificado.');
+  }
   createMonthlyPlan(month?: string): Promise<boolean> {
     return this.run(service => service.createMonthlyPlan(month), 'Plan mensual preparado. Ninguna operación se ha enviado ni ejecutado.');
   }
@@ -62,10 +65,10 @@ export class GlobalStore {
   saveInstrument(input: InstrumentInput): Promise<boolean> {
     return this.run(service => {
       const saved = service.saveInstrument(input);
-      const plan = service.exportBackup().plans.at(-1);
-      if (plan) service.refreshPlan(plan.id);
+      const state = service.exportBackup(), plan = state.plans.at(-1);
+      if (plan && plan.allocationVersion === state.config.allocationVersion) service.refreshPlan(plan.id);
       return saved;
-    }, 'Instrumento guardado y pasos pendientes actualizados. Los pasos enviados o ejecutados no han cambiado.');
+    }, 'Instrumento guardado. Solo se actualizan pasos pendientes si el plan usa la distribución activa; los enviados o ejecutados no cambian.');
   }
   recordBitcoinSale(input: BitcoinSaleInput): Promise<boolean> {
     return this.run(service => service.recordBitcoinSale(input), 'Venta registrada. El neto queda pendiente de reinversión en V9.');
@@ -85,10 +88,10 @@ export class GlobalStore {
   cancelOperation(id: string, reason: string): Promise<boolean> {
     return this.run(service => {
       const cancelled = service.cancelOperation(id, reason);
-      const plan = service.exportBackup().plans.at(-1);
-      if (plan) service.refreshPlan(plan.id);
+      const state = service.exportBackup(), plan = state.plans.at(-1);
+      if (plan && plan.allocationVersion === state.config.allocationVersion) service.refreshPlan(plan.id);
       return cancelled;
-    }, 'Operación cancelada y plan pendiente regenerado. El historial anterior se conserva.');
+    }, 'Operación cancelada y plan pendiente regenerado si coincide con la distribución activa. El historial anterior se conserva.');
   }
   failOperation(id: string, reason: string): Promise<boolean> {
     return this.run(service => service.failOperation(id, reason), 'Operación marcada como fallida. El motivo queda registrado.');
@@ -108,16 +111,16 @@ export class GlobalStore {
   importJson(text: string): Promise<boolean> {
     return this.runWorkspace(async workspace => {
       await workspace.importJson(text);
-      const plan = workspace.service.exportBackup().plans.at(-1);
-      if (plan) await workspace.mutate(service => service.refreshPlan(plan.id));
-    }, 'Copia global restaurada y pasos pendientes actualizados con los instrumentos configurados.');
+      const state = workspace.service.exportBackup(), plan = state.plans.at(-1);
+      if (plan && plan.allocationVersion === state.config.allocationVersion) await workspace.mutate(service => service.refreshPlan(plan.id));
+    }, 'Copia global restaurada. Los pasos se refrescan solo si coinciden con la distribución activa; la versión anterior se conserva.');
   }
   reload(): Promise<boolean> {
     return this.runWorkspace(async workspace => {
       await workspace.reload();
-      const plan = workspace.service.exportBackup().plans.at(-1);
-      if (plan) await workspace.mutate(service => service.refreshPlan(plan.id));
-    }, 'Datos globales recargados y pasos pendientes actualizados.');
+      const state = workspace.service.exportBackup(), plan = state.plans.at(-1);
+      if (plan && plan.allocationVersion === state.config.allocationVersion) await workspace.mutate(service => service.refreshPlan(plan.id));
+    }, 'Datos globales recargados. Los pasos solo se regeneran para la distribución activa.');
   }
 
   linkCurrentPlanInstruments(): Promise<boolean> {
@@ -128,7 +131,7 @@ export class GlobalStore {
 
   async refreshCurrentPlan(): Promise<void> {
     const plan = this.dashboard().data?.plan;
-    if (!plan) return;
+    if (!plan || plan.allocationVersion !== this.config()?.allocationVersion) return;
     if (this.busy()) { this.planRefreshQueued = true; return; }
     await this.runWorkspace(workspace => workspace.mutate(service => service.refreshPlan(plan.id)), '');
   }

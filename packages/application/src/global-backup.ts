@@ -1,12 +1,12 @@
-import type { GlobalAsset, GlobalBlock, GlobalState, Instrument, OperationStatus, OperationType } from '@stable-funds/global';
-import { AllocationService, GLOBAL_PORTFOLIO_ID, GLOBAL_WEIGHTS_BPS, InstrumentRegistry, validateBitcoin, validateHoldingRecords } from '@stable-funds/global';
+import type { BitcoinSaleInput, GlobalAllocationVersion, GlobalAsset, GlobalBlock, GlobalState, Instrument, MonthlyPlan, OperationStatus, OperationType } from '@stable-funds/global';
+import { AllocationService, GLOBAL_BLOCKS, GLOBAL_PORTFOLIO_ID, InstrumentRegistry, validateBitcoin, validateHoldingRecords } from '@stable-funds/global';
 import { NASDAQ15_DCA100_CONFIG, V9_CONFIG, validateConfig } from '@stable-funds/domain';
 import type { StrategyConfig } from '@stable-funds/contracts';
 import { NASDAQ15_STRATEGY_ID } from '@stable-funds/contracts';
 import { GlobalRepository } from '@stable-funds/infrastructure';
 
 export type GlobalBackup = GlobalState & { format: 'stable-funds-global'; version: 1; exportedAt: string };
-const BLOCKS: readonly GlobalBlock[] = ['V3', 'STOCK', 'HEALTHCARE', 'GOLD', 'BITCOIN'];
+const BLOCKS: readonly GlobalBlock[] = GLOBAL_BLOCKS;
 const STATUSES: readonly OperationStatus[] = ['PENDING', 'SUBMITTED', 'PARTIALLY_EXECUTED', 'SETTLED', 'CANCELLED', 'FAILED', 'SUPERSEDED'];
 const TYPES: readonly OperationType[] = ['SUBSCRIPTION', 'TRANSFER', 'PURCHASE', 'SALE', 'REDEMPTION'];
 
@@ -55,25 +55,39 @@ function unique(seen: Set<string>, value: unknown): asserts value is string {
 }
 function asset(value: unknown): asserts value is GlobalAsset {
   text(value, 'asset', 80);
-  if (!['WORLD', 'SP500', 'NASDAQ', 'CASH', 'HEALTHCARE', 'GOLD', 'BITCOIN'].includes(value) && !/^STOCK:[A-Z0-9][A-Z0-9.-]{0,31}$/.test(value)) throw new Error('Activo global inválido');
+  if (!['WORLD', 'SP500', 'NASDAQ', 'CASH', 'HEALTHCARE', 'GOLD', 'EUROPE', 'EMERGING_MARKETS', 'BITCOIN'].includes(value) && !/^STOCK:[A-Z0-9][A-Z0-9.-]{0,31}$/.test(value)) throw new Error('Activo global inválido');
 }
-function blocks(value: unknown): Record<string, unknown> {
-  const record = object(value, BLOCKS);
-  for (const block of BLOCKS) cents(record[block], `blockTargets.${block}`);
-  return record;
+function allocationVersion(value: unknown): GlobalAllocationVersion {
+  if (value === undefined) return 'V1';
+  if (value === 'V1' || value === 'V2') return value;
+  throw new Error('Versión de asignación global inválida');
+}
+function blockValues(value: unknown, version: GlobalAllocationVersion, label: string): Record<GlobalBlock, number> {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || Object.getPrototypeOf(value) !== Object.prototype) throw new Error(`Bloques inválidos: ${label}`);
+  const record = value as Record<string, unknown>;
+  const full = [...GLOBAL_BLOCKS];
+  const legacy = GLOBAL_BLOCKS.filter(block => block !== 'EUROPE' && block !== 'EMERGING_MARKETS');
+  const keys = Object.keys(record);
+  const matchesFull = keys.length === full.length && full.every(block => Object.hasOwn(record, block));
+  const matchesLegacy = keys.length === legacy.length && legacy.every(block => Object.hasOwn(record, block));
+  if (!matchesFull && !(version === 'V1' && matchesLegacy)) throw new Error(`Bloques inválidos: ${label}`);
+  const result = Object.fromEntries(GLOBAL_BLOCKS.map(block => [block, record[block] ?? 0])) as Record<GlobalBlock, number>;
+  for (const block of GLOBAL_BLOCKS) cents(result[block], `${label}.${block}`);
+  return result;
 }
 
 export function validateGlobalState(value: unknown, today = new Date().toISOString().slice(0, 10)): GlobalState {
   json(value);
-  const allocation = new AllocationService();
   const state = object(value, ['schemaVersion', 'config', 'instruments', 'plans', 'operations', 'valuations', 'stockReserveCents', 'projection'], ['holdingRecords', 'stockHandledMonths']);
   if (state.schemaVersion !== 1) throw new Error('Versión de estado global incompatible');
-  const config = object(state.config, ['id', 'monthlyTotalCents', 'weightsBps', 'v3']);
+  const config = object(state.config, ['id', 'monthlyTotalCents', 'weightsBps', 'v3'], ['allocationVersion']);
   if (config.id !== GLOBAL_PORTFOLIO_ID) throw new Error('Identidad de cartera global inválida');
+  const currentVersion = allocationVersion(config.allocationVersion);
+  const allocation = new AllocationService(currentVersion);
   const monthlyTotalCents = config.monthlyTotalCents;
   cents(monthlyTotalCents, 'monthlyTotalCents');
-  const configuredWeights = blocks(config.weightsBps);
-  for (const block of BLOCKS) if (configuredWeights[block] !== GLOBAL_WEIGHTS_BPS[block]) throw new Error('Los pesos globales están congelados');
+  const configuredWeights = blockValues(config.weightsBps, currentVersion, 'weightsBps');
+  for (const block of BLOCKS) if (configuredWeights[block] !== allocation.weightsBps[block]) throw new Error('Los pesos globales están congelados');
   const v3 = validateConfig(config.v3 as StrategyConfig);
   if (![NASDAQ15_STRATEGY_ID, NASDAQ15_DCA100_CONFIG.strategyId, V9_CONFIG.strategyId].includes(v3.strategyId)) throw new Error('Estrategia del núcleo global no compatible');
   if (v3.monthlyContributionCents !== allocation.allocateMonthly(monthlyTotalCents).V3) throw new Error('La configuración del núcleo global no coincide con el 60% mensual');
@@ -124,14 +138,17 @@ export function validateGlobalState(value: unknown, today = new Date().toISOStri
   for (const { supersededBy } of operationReferences.values()) if (supersededBy !== null && !operationIds.has(supersededBy)) throw new Error('Operación sustituta inexistente');
 
   const planIds = new Set<string>(), planMonths = new Set<string>(), referencedOperations = new Set<string>();
+  const normalizedPlans: MonthlyPlan[] = [];
   for (const value of list(state.plans, 'plans')) {
-    const plan = object(value, ['id', 'month', 'totalCents', 'blockTargets', 'operationIds', 'executedCents', 'pendingCents', 'reservedStockCents', 'status']);
+    const plan = object(value, ['id', 'month', 'totalCents', 'blockTargets', 'operationIds', 'executedCents', 'pendingCents', 'reservedStockCents', 'status'], ['allocationVersion']);
     const planId = plan.id;
     unique(planIds, planId); text(plan.month, 'month', 7);
     if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(plan.month) || planMonths.has(plan.month)) throw new Error('Mes de plan inválido o duplicado');
     planMonths.add(plan.month);
     for (const key of ['totalCents', 'executedCents', 'pendingCents', 'reservedStockCents'] as const) cents(plan[key], key);
-    const planTargets = blocks(plan.blockTargets), expectedTargets = allocation.allocateMonthly(plan.totalCents as number);
+    const planVersion = allocationVersion(plan.allocationVersion);
+    const planTargets = blockValues(plan.blockTargets, planVersion, 'blockTargets');
+    const expectedTargets = new AllocationService(planVersion).allocateMonthly(plan.totalCents as number);
     for (const block of BLOCKS) if (planTargets[block] !== expectedTargets[block]) throw new Error('Reparto mensual incoherente');
     if (!['FORECAST', 'OPEN', 'COMPLETE'].includes(String(plan.status))) throw new Error('Estado de plan inválido');
     const references = new Set<string>();
@@ -141,6 +158,7 @@ export function validateGlobalState(value: unknown, today = new Date().toISOStri
       if (operationReferences.get(id)?.planId !== planId) throw new Error('Operación asociada a otro plan');
       referencedOperations.add(id);
     }
+    normalizedPlans.push({ ...(plan as unknown as MonthlyPlan), allocationVersion: planVersion, blockTargets: planTargets });
   }
   for (const [id, { planId }] of operationReferences) if (planId !== null && !referencedOperations.has(id)) throw new Error('Operación ausente de su plan');
   const valuationIds = new Set<string>();
@@ -175,7 +193,8 @@ export function validateGlobalState(value: unknown, today = new Date().toISOStri
     if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month as string)) throw new Error('Mes de stock picking inválido');
     unique(handledSeen, month as string);
   }
-  return { ...(state as unknown as GlobalState), config: { ...(config as unknown as GlobalState['config']), v3 }, instruments, holdingRecords: holdingRecords as unknown as NonNullable<GlobalState['holdingRecords']>, stockHandledMonths: stockHandledMonths as string[] };
+  const normalizedConfig = { ...(config as unknown as GlobalState['config']), allocationVersion: currentVersion, weightsBps: configuredWeights, v3 };
+  return { ...(state as unknown as GlobalState), config: normalizedConfig, plans: normalizedPlans, instruments, holdingRecords: holdingRecords as unknown as NonNullable<GlobalState['holdingRecords']>, stockHandledMonths: stockHandledMonths as string[] };
 }
 
 export function restoreGlobalBackup(value: unknown, today = new Date().toISOString().slice(0, 10)): GlobalRepository {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { WeightsBps } from '@stable-funds/contracts';
 import {
-  AllocationService, GLOBAL_WEIGHTS_BPS, GlobalPortfolioEngine, InstrumentRegistry,
+  AllocationService, GLOBAL_WEIGHTS_BPS, GLOBAL_WEIGHTS_V1_BPS, GlobalPortfolioEngine, InstrumentRegistry,
   initialGlobalState, type GlobalOperation, type GlobalState, type V3Evaluation,
 } from './index.js';
 
@@ -13,6 +13,10 @@ const evaluation = (weights: WeightsBps | null = target, session = '2026-01-14')
   executionNotBefore: '2026-01-16', nextContributionSession: '2026-01-16', dataStatus: weights ? 'CURRENT' : 'UNAVAILABLE', signalDetail: null,
 });
 const engine = (state = initialGlobalState(), value: V3Evaluation | null = evaluation()) => new GlobalPortfolioEngine(state, { now, evaluation: value ?? { asOf: null, target: null, signal: null, executionNotBefore: null, nextContributionSession: '2026-01-16', dataStatus: 'UNAVAILABLE', signalDetail: null } });
+function legacyState(): GlobalState {
+  const state = initialGlobalState();
+  return { ...state, config: { ...state.config, allocationVersion: 'V1', weightsBps: GLOBAL_WEIGHTS_V1_BPS } };
+}
 const operation = (state: GlobalState, block: string, asset: string): GlobalOperation => {
   const found = state.operations.find(item => item.block === block && item.asset === asset && !['SUPERSEDED', 'CANCELLED', 'FAILED'].includes(item.status));
   if (!found) throw new Error(`Missing ${block}/${asset}`);
@@ -25,13 +29,40 @@ describe('AllocationService', () => {
   it('keeps frozen weights at 10000 bps and allocates exactly 1000 EUR', () => {
     const allocation = new AllocationService();
     expect(Object.values(GLOBAL_WEIGHTS_BPS).reduce((sum, weight) => sum + weight, 0)).toBe(10000);
-    expect(allocation.allocateMonthly(100000)).toEqual({ V3: 60000, STOCK: 18000, HEALTHCARE: 10000, GOLD: 10000, BITCOIN: 2000 });
+    expect(allocation.allocateMonthly(100000)).toEqual({ V3: 60000, STOCK: 13000, HEALTHCARE: 5000, GOLD: 10000, EUROPE: 5000, EMERGING_MARKETS: 5000, BITCOIN: 2000 });
   });
+  it('preserves the original 60/18/10/10/2 allocation as V1', () => {
+    const allocation = new AllocationService('V1');
+    expect(allocation.weightsBps).toEqual(GLOBAL_WEIGHTS_V1_BPS);
+    expect(allocation.allocateMonthly(100000)).toEqual({ V3: 60000, STOCK: 18000, HEALTHCARE: 10000, GOLD: 10000, EUROPE: 0, EMERGING_MARKETS: 0, BITCOIN: 2000 });
+  });
+  it('switches allocation prospectively without changing the existing plan or executions', () => {
+    const service = engine(legacyState());
+    service.createMonthlyPlan('2026-01');
+    const world = operation(service.exportBackup(), 'V3', 'WORLD');
+    const submitted = service.submitOperation(world.id, { amountCents: 10000, effectiveAt: '2026-01-16' });
+    const before = service.exportBackup();
+    service.updateAllocationVersion('V2');
+    expect(service.exportBackup().plans).toEqual(before.plans);
+    expect(service.exportBackup().operations).toEqual(before.operations);
+    expect(service.exportBackup().config.allocationVersion).toBe('V2');
+    expect(service.exportBackup().config.weightsBps).toEqual(GLOBAL_WEIGHTS_BPS);
+    expect(service.exportBackup().config.v3).toEqual(before.config.v3);
+
+    const plan = service.createMonthlyPlan('2026-01');
+    const after = service.exportBackup();
+    expect(plan).toMatchObject({ allocationVersion: 'V2', blockTargets: { V3: 60000, STOCK: 13000, HEALTHCARE: 5000, GOLD: 10000, EUROPE: 5000, EMERGING_MARKETS: 5000, BITCOIN: 2000 } });
+    expect(after.operations.find(item => item.id === submitted.id)).toEqual(submitted);
+    expect(operation(after, 'EUROPE', 'EUROPE').targetCents).toBe(5000);
+    expect(operation(after, 'EMERGING_MARKETS', 'EMERGING_MARKETS').targetCents).toBe(5000);
+    expect(after.operations.some(item => item.type === 'SALE' || item.type === 'REDEMPTION')).toBe(false);
+  });
+
 
   it('uses safe largest remainders and changes the V3 budget to exactly 60%', () => {
     const allocation = new AllocationService();
     const result = allocation.allocateMonthly(100001);
-    expect(result).toEqual({ V3: 60001, STOCK: 18000, HEALTHCARE: 10000, GOLD: 10000, BITCOIN: 2000 });
+    expect(result).toEqual({ V3: 60001, STOCK: 13000, HEALTHCARE: 5000, GOLD: 10000, EUROPE: 5000, EMERGING_MARKETS: 5000, BITCOIN: 2000 });
     expect(Object.values(result).reduce((sum, amount) => sum + amount, 0)).toBe(100001);
     const service = engine();
     const config = service.updateMonthlyTotal(100001);
@@ -67,9 +98,18 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
     expect(operation(state, 'V3', 'CASH').targetCents).toBe(6000);
     expect(v3.filter(item => item.asset === 'NASDAQ')).toHaveLength(1);
     expect(state.operations.filter(item => item.asset === 'NASDAQ')).toHaveLength(1);
-    expect(plan.blockTargets).toEqual({ V3: 60000, STOCK: 18000, HEALTHCARE: 10000, GOLD: 10000, BITCOIN: 2000 });
+    expect(plan).toMatchObject({ allocationVersion: 'V2', blockTargets: { V3: 60000, STOCK: 13000, HEALTHCARE: 5000, GOLD: 10000, EUROPE: 5000, EMERGING_MARKETS: 5000, BITCOIN: 2000 } });
     expect(plan.status).toBe('OPEN');
   });
+  it('preserves the plan opening date when the allocation version changes', () => {
+    const service = new GlobalPortfolioEngine(initialGlobalState(), {
+      now, evaluation: evaluation(), monthOpening: month => `${month}-05`,
+    });
+    service.updateAllocationVersion('V1');
+    service.createMonthlyPlan('2026-02');
+    expect(operation(service.exportBackup(), 'HEALTHCARE', 'HEALTHCARE').notBefore).toBe('2026-02-05');
+  });
+
 
   it('is idempotent by month with stable IDs and no duplicated operations or reserve', () => {
     const service = engine();
@@ -78,7 +118,7 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
     service.createMonthlyPlan('2026-01');
     expect(service.exportBackup()).toEqual(first);
     expect(first.plans).toHaveLength(1);
-    expect(first.stockReserveCents).toBe(18000);
+    expect(first.stockReserveCents).toBe(13000);
     expect(first.operations.filter(item => item.asset === 'NASDAQ')).toHaveLength(1);
   });
 
@@ -113,12 +153,12 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
   it('accumulates stock reserve once per month and converts only the current reserve when a stock is selected', () => {
     const service = engine();
     service.createMonthlyPlan('2026-01');
-    expect(service.exportBackup().stockReserveCents).toBe(18000);
+    expect(service.exportBackup().stockReserveCents).toBe(13000);
     expect(service.exportBackup().operations.some(item => item.block === 'STOCK')).toBe(false);
     service.saveInstrument(stockInput);
     service.createMonthlyPlan('2026-01');
     expect(service.exportBackup().stockReserveCents).toBe(0);
-    expect(operation(service.exportBackup(), 'STOCK', 'STOCK:AAPL').targetCents).toBe(18000);
+    expect(operation(service.exportBackup(), 'STOCK', 'STOCK:AAPL').targetCents).toBe(13000);
     service.createMonthlyPlan('2026-02');
     expect(service.exportBackup().stockReserveCents).toBe(0);
     expect(service.exportBackup().plans).toHaveLength(2);
@@ -131,8 +171,8 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
     service.setStockHandled('2026-01', true);
     expect(service.getDashboard().stockHandledMonths).toEqual(['2026-01']);
     expect(service.exportBackup().operations).toEqual(operations);
-    expect(service.exportBackup().stockReserveCents).toBe(18000);
-    expect(service.getDashboard().performance.reservedStockCents).toBe(18000);
+    expect(service.exportBackup().stockReserveCents).toBe(13000);
+    expect(service.getDashboard().performance.reservedStockCents).toBe(13000);
     service.setStockHandled('2026-01', false);
     expect(service.getDashboard().stockHandledMonths).toEqual([]);
     expect(service.exportBackup().operations).toEqual(operations);
@@ -162,17 +202,33 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
     expect(service.exportBackup().operations.filter(item => item.block === 'V3')).toEqual([]);
   });
 
-  it('keeps healthcare, gold, bitcoin, SP500 and CASH pending without executable instruments', () => {
+  it('keeps new geographic blocks as explicit steps until their instruments are configured', () => {
+    const service = engine();
+    service.createMonthlyPlan('2026-01');
+    let state = service.exportBackup();
+    expect(operation(state, 'EUROPE', 'EUROPE')).toMatchObject({ targetCents: 5000, instrumentId: null, status: 'PENDING' });
+    expect(operation(state, 'EMERGING_MARKETS', 'EMERGING_MARKETS')).toMatchObject({ targetCents: 5000, instrumentId: null, status: 'PENDING' });
+    service.saveInstrument({ id: 'europe-fund-test', asset: 'EUROPE', name: 'Synthetic MSCI Europe fund', isin: 'IE00B4K48X80', entity: 'Test broker', currency: 'EUR', kind: 'FUND', taxDeferred: true, costBps: null });
+    service.saveInstrument({ id: 'em-fund-test', asset: 'EMERGING_MARKETS', name: 'Synthetic emerging markets fund', isin: 'IE00BKM4GZ66', entity: 'Test broker', currency: 'EUR', kind: 'FUND', taxDeferred: true, costBps: null });
+    service.createMonthlyPlan('2026-01');
+    state = service.exportBackup();
+    expect(operation(state, 'EUROPE', 'EUROPE')).toMatchObject({ targetCents: 5000, instrumentId: 'europe-fund-test' });
+    expect(operation(state, 'EMERGING_MARKETS', 'EMERGING_MARKETS')).toMatchObject({ targetCents: 5000, instrumentId: 'em-fund-test' });
+  });
+
+  it('keeps healthcare, gold, bitcoin, Europe, emerging, SP500 and CASH pending without executable instruments', () => {
     const state = initialGlobalState();
     const without = { ...state, instruments: state.instruments.filter(item => item.asset === 'WORLD' || item.asset === 'NASDAQ') };
     const service = engine(without, evaluation({ WORLD: 5000, SP500: 3000, NASDAQ: 1000, CASH: 1000 }));
     service.createMonthlyPlan('2026-01');
     const result = service.exportBackup();
-    for (const [block, asset] of [['HEALTHCARE', 'HEALTHCARE'], ['GOLD', 'GOLD'], ['BITCOIN', 'BITCOIN'], ['V3', 'SP500'], ['V3', 'CASH']] as const) {
+    for (const [block, asset] of [['HEALTHCARE', 'HEALTHCARE'], ['GOLD', 'GOLD'], ['EUROPE', 'EUROPE'], ['EMERGING_MARKETS', 'EMERGING_MARKETS'], ['BITCOIN', 'BITCOIN'], ['V3', 'SP500'], ['V3', 'CASH']] as const) {
       expect(operation(result, block, asset)).toMatchObject({ status: 'PENDING', instrumentId: null, remainingCents: expect.any(Number) });
     }
     expect(new InstrumentRegistry().forAsset('SP500')).toBeNull();
     expect(new InstrumentRegistry().forAsset('CASH')).toBeNull();
+    expect(new InstrumentRegistry().forAsset('EUROPE')).toBeNull();
+    expect(new InstrumentRegistry().forAsset('EMERGING_MARKETS')).toBeNull();
     const healthcare = operation(result, 'HEALTHCARE', 'HEALTHCARE');
     expect(() => service.submitOperation(healthcare.id, { amountCents: 10000, effectiveAt: '2026-01-16' })).toThrow('confirmed ISIN');
     expect(() => service.confirmOperation(healthcare.id, { amountCents: 10000, effectiveAt: '2026-01-16' })).toThrow('confirmed ISIN');
@@ -184,7 +240,7 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
     const state = service.exportBackup();
     expect(operation(state, 'V3', 'CASH')).toMatchObject({ targetCents: 60000, block: 'V3' });
     expect(state.operations.filter(item => item.asset === 'CASH')).toHaveLength(1);
-    expect(plan.blockTargets).toMatchObject({ STOCK: 18000, HEALTHCARE: 10000, GOLD: 10000, BITCOIN: 2000 });
+    expect(plan.blockTargets).toMatchObject({ STOCK: 13000, HEALTHCARE: 5000, GOLD: 10000, EUROPE: 5000, EMERGING_MARKETS: 5000, BITCOIN: 2000 });
   });
 
   it('keeps stale or unavailable V3 data non-executable instead of inventing an allocation', () => {
@@ -239,7 +295,7 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
 
   it('relinks legacy submitted operations without instruments or executions', () => {
     const target = { WORLD: 3750, SP500: 0, NASDAQ: 3750, CASH: 2500 } as const;
-    const service = engine(initialGlobalState(), evaluation(target));
+    const service = engine(legacyState(), evaluation(target));
     service.createMonthlyPlan('2026-01');
     const invalid = service.exportBackup();
     const legacy = {

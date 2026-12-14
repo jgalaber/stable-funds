@@ -1,5 +1,5 @@
 import type { StrategyConfig } from '@stable-funds/contracts';
-import type { BitcoinSaleInput, ExecutionInput, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState, GlobalValuation, HoldingInput, HoldingRecord, Instrument, InstrumentInput, MonthlyPlan, ProjectionPoint, ProjectionScenario, RebalanceProposal } from '@stable-funds/global';
+import type { BitcoinSaleInput, ExecutionInput, GlobalAllocationVersion, GlobalBlock, GlobalConfig, GlobalDashboard, GlobalOperation, GlobalState, GlobalValuation, HoldingInput, HoldingRecord, Instrument, InstrumentInput, MonthlyPlan, ProjectionPoint, ProjectionScenario, RebalanceProposal } from '@stable-funds/global';
 import { GlobalPortfolioEngine, GLOBAL_PORTFOLIO_ID } from '@stable-funds/global';
 import { V9_CONFIG } from '@stable-funds/domain';
 import { configHash } from '@stable-funds/backtest';
@@ -17,6 +17,12 @@ export type { V3Evaluation } from './v3.js';
 interface GlobalServiceOptions {
   now?: () => Date;
   evaluation?: (config: StrategyConfig) => V3Evaluation;
+}
+
+function hasAllocationVersion(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || !('config' in value)) return false;
+  const config = value.config;
+  return !!config && typeof config === 'object' && !Array.isArray(config) && Object.hasOwn(config, 'allocationVersion');
 }
 
 export class GlobalPortfolioService {
@@ -45,6 +51,7 @@ export class GlobalPortfolioService {
   }
   getConfig(): GlobalConfig { return this.repository.state.config; }
   updateMonthlyTotal(cents: number): GlobalConfig { return this.change(engine => engine.updateMonthlyTotal(cents)); }
+  updateAllocationVersion(version: GlobalAllocationVersion): GlobalConfig { return this.change(engine => engine.updateAllocationVersion(version)); }
   listInstruments(): Instrument[] { return [...this.repository.state.instruments]; }
   saveInstrument(input: InstrumentInput): Instrument { return this.change(engine => engine.saveInstrument(input)); }
   getDashboard(): GlobalDashboard { return this.engine().getDashboard(); }
@@ -86,6 +93,7 @@ export class GlobalWorkspace {
   static async open(options: { now?: () => Date; evaluation?: (config: StrategyConfig) => V3Evaluation } = {}): Promise<GlobalWorkspace> {
     const storage = await BrowserStorage.open();
     const stored = await storage.loadGlobal();
+    const needsAllocationMigration = !hasAllocationVersion(stored.global);
     const now = options.now ?? (() => new Date());
     const repository = new GlobalRepository(validateGlobalState(stored.global, now().toISOString().slice(0, 10)));
     const v3Repository = new LocalRepository({ ...stored.personal, market: stored.market });
@@ -95,6 +103,7 @@ export class GlobalWorkspace {
     if (repository.state.config.v3.strategyId !== V9_CONFIG.strategyId) {
       await workspace.upgradeCore(repository, stored);
     }
+    if (needsAllocationMigration) await workspace.mutate(service => service.updateAllocationVersion('V2'));
     return workspace;
   }
 
@@ -147,7 +156,9 @@ export class GlobalWorkspace {
   }
   importJson(text: string): Promise<void> {
     return this.enqueue(async () => {
-      const candidate = restoreGlobalBackup(JSON.parse(text), this.now().toISOString().slice(0, 10));
+      const imported = JSON.parse(text);
+      const candidate = restoreGlobalBackup(imported, this.now().toISOString().slice(0, 10));
+      if (!hasAllocationVersion(imported)) new GlobalPortfolioService(candidate, { now: this.now, evaluation: this.evaluation }).updateAllocationVersion('V2');
       if (candidate.state.config.v3.strategyId !== V9_CONFIG.strategyId) {
         return this.upgradeCore(candidate, await this.storage.loadGlobal(), this.revision);
       }

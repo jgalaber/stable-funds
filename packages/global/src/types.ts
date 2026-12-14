@@ -2,8 +2,9 @@ import type { Asset, Metrics, NavPoint, PositionsCents, StrategyConfig, Transfer
 import type { V3Evaluation } from './v3.js';
 
 export const GLOBAL_PORTFOLIO_ID = 'GLOBAL_PORTFOLIO_V1' as const;
-export type GlobalBlock = 'V3' | 'STOCK' | 'HEALTHCARE' | 'GOLD' | 'BITCOIN';
-export type GlobalAsset = 'WORLD' | 'SP500' | 'NASDAQ' | 'CASH' | 'HEALTHCARE' | 'GOLD' | 'BITCOIN' | `STOCK:${string}`;
+export type GlobalAllocationVersion = 'V1' | 'V2';
+export type GlobalBlock = 'V3' | 'STOCK' | 'HEALTHCARE' | 'GOLD' | 'EUROPE' | 'EMERGING_MARKETS' | 'BITCOIN';
+export type GlobalAsset = 'WORLD' | 'SP500' | 'NASDAQ' | 'CASH' | 'HEALTHCARE' | 'GOLD' | 'EUROPE' | 'EMERGING_MARKETS' | 'BITCOIN' | `STOCK:${string}`;
 export type OperationStatus = 'PENDING' | 'SUBMITTED' | 'PARTIALLY_EXECUTED' | 'SETTLED' | 'CANCELLED' | 'FAILED' | 'SUPERSEDED';
 export type OperationType = 'SUBSCRIPTION' | 'TRANSFER' | 'PURCHASE' | 'SALE' | 'REDEMPTION';
 export type InstrumentKind = 'FUND' | 'STOCK' | 'ETF' | 'ETC' | 'ETP';
@@ -17,6 +18,7 @@ export type InstrumentInput = Omit<Instrument, 'id'> & { id?: string };
 export interface GlobalConfig {
   id: typeof GLOBAL_PORTFOLIO_ID;
   monthlyTotalCents: number;
+  allocationVersion: GlobalAllocationVersion;
   weightsBps: Readonly<Record<GlobalBlock, number>>;
   v3: StrategyConfig;
 }
@@ -55,6 +57,7 @@ export interface GlobalOperation {
 }
 export interface MonthlyPlan {
   id: string; month: string; totalCents: number;
+  allocationVersion: GlobalAllocationVersion;
   blockTargets: Readonly<Record<GlobalBlock, number>>;
   operationIds: readonly string[]; executedCents: number; pendingCents: number;
   reservedStockCents: number; status: 'FORECAST' | 'OPEN' | 'COMPLETE';

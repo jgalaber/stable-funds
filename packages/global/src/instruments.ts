@@ -2,7 +2,7 @@ import { DEFAULT_INSTRUMENTS } from './config.js';
 import type { GlobalAsset, Instrument, InstrumentInput } from './types.js';
 
 const KINDS: Record<string, true> = { FUND: true, STOCK: true, ETF: true, ETC: true, ETP: true };
-const ASSETS: Record<string, true> = { WORLD: true, SP500: true, NASDAQ: true, CASH: true, HEALTHCARE: true, GOLD: true, BITCOIN: true };
+const ASSETS: Record<string, true> = { WORLD: true, SP500: true, NASDAQ: true, CASH: true, HEALTHCARE: true, GOLD: true, EUROPE: true, EMERGING_MARKETS: true, BITCOIN: true };
 
 function isinChecksum(isin: string): boolean {
   const expanded = [...isin].map(character => {

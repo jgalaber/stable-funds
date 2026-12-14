@@ -57,17 +57,16 @@ export class RebalancingService {
 
   valuations(state: GlobalState): BlockValuation[] {
     const latest = blockHoldingValues(state);
-    const complete = GLOBAL_BLOCKS.every(block => latest.has(block));
-    const total = complete ? GLOBAL_BLOCKS.reduce((sum, block) => sum + latest.get(block)!.amountCents, 0) : null;
+    const required = GLOBAL_BLOCKS.filter(block => state.config.weightsBps[block] > 0);
+    const complete = required.every(block => latest.has(block));
+    const total = complete ? [...latest.values()].reduce((sum, value) => sum + value.amountCents, 0) : null;
     if (total !== null && !Number.isSafeInteger(total)) throw new RangeError('Portfolio valuation exceeds safe cents');
     const targets = total !== null && total > 0 ? apportion(total, state.config.weightsBps, GLOBAL_BLOCKS) : null;
     return GLOBAL_BLOCKS.map(block => {
       const valuation = latest.get(block);
-      const targetCents = total === 0 ? 0 : targets?.[block] ?? null;
+      const targetCents = total === 0 ? 0 : targets?.[block] ?? (state.config.weightsBps[block] === 0 ? 0 : null);
       return {
-        block,
-        valueCents: valuation?.amountCents ?? null,
-        asOf: valuation?.effectiveAt ?? null,
+        block, valueCents: valuation?.amountCents ?? null, asOf: valuation?.effectiveAt ?? null,
         targetBps: state.config.weightsBps[block],
         actualBps: total !== null && total > 0 && valuation ? Math.round(valuation.amountCents / total * 10000) : null,
         targetCents: complete ? targetCents : null,
@@ -79,7 +78,7 @@ export class RebalancingService {
   annualReview(state: GlobalState, year: number): RebalanceProposal {
     if (!Number.isSafeInteger(year) || year < 2000 || year > 9999) throw new RangeError('Invalid review year');
     const valuations = this.valuations(state);
-    const missing = valuations.filter(valuation => valuation.valueCents === null).map(valuation => valuation.block);
+    const missing = valuations.filter(valuation => valuation.targetBps > 0 && valuation.valueCents === null).map(valuation => valuation.block);
     if (missing.length) {
       return { year, valuations, operations: [], contributionAlternativeCents: null, available: false, reason: `Missing valuations: ${missing.join(', ')}` };
     }
@@ -93,7 +92,7 @@ export class RebalancingService {
       const remaining = total - bitcoin;
       const weight = 10000 - state.config.weightsBps.BITCOIN;
       let assigned = 0;
-      for (const block of ['GOLD', 'HEALTHCARE', 'STOCK'] as const) {
+      for (const block of ['GOLD', 'HEALTHCARE', 'STOCK', 'EUROPE', 'EMERGING_MARKETS'] as const) {
         targets[block] = Math.floor(remaining / weight) * state.config.weightsBps[block]
           + Math.floor((remaining % weight) * state.config.weightsBps[block] / weight);
         assigned += targets[block];
@@ -105,7 +104,8 @@ export class RebalancingService {
     const operations: RebalanceOperationPreview[] = [];
     const unavailable: string[] = [];
     for (const valuation of valuations) {
-      const amount = valuation.valueCents! + (valuation.block === 'V3' ? cash : 0) - targets[valuation.block];
+      if (valuation.valueCents === null || valuation.deviationCents === null) continue;
+      const amount = valuation.valueCents + (valuation.block === 'V3' ? cash : 0) - targets[valuation.block];
       if (amount === 0) continue;
       const selected = blockAsset(valuation.block, registry);
       if (selected.asset === null || selected.instrumentId === null && amount > 0) {
@@ -160,10 +160,10 @@ export class RebalancingService {
     let requiredTotal = 0;
     for (const valuation of valuations) {
       const weight = state.config.weightsBps[valuation.block];
-      if (weight > 0) requiredTotal = Math.max(requiredTotal, Math.ceil(valuation.valueCents! / (weight / 10000)));
+      if (weight > 0 && valuation.valueCents !== null) requiredTotal = Math.max(requiredTotal, Math.ceil(valuation.valueCents / (weight / 10000)));
     }
     if (!Number.isSafeInteger(requiredTotal)) return null;
     const targets = apportion(requiredTotal, state.config.weightsBps, GLOBAL_BLOCKS);
-    return Object.fromEntries(GLOBAL_BLOCKS.map(block => [block, Math.max(0, targets[block] - valuations.find(valuation => valuation.block === block)!.valueCents!)])) as Record<GlobalBlock, number>;
+    return Object.fromEntries(GLOBAL_BLOCKS.map(block => [block, Math.max(0, targets[block] - (valuations.find(valuation => valuation.block === block)?.valueCents ?? 0))])) as Record<GlobalBlock, number>;
   }
 }
