@@ -53,6 +53,7 @@ jobs:
       - name: Generate optional public market artefact from real providers
         if: (github.event_name == 'workflow_dispatch' && inputs.include_market_feed && inputs.redistribution_rights_confirmed) || ((github.event_name == 'schedule' || github.event_name == 'push') && vars.MARKET_FEED_ENABLED == 'true' && vars.MARKET_REDISTRIBUTION_APPROVED == 'true')
         run: |
+          set -o pipefail
           base_url="${{ steps.pages.outputs.base_url }}"
           market_url="${base_url%/}/market.json"
           status="$(curl --silent --show-error --output /tmp/stable-funds-previous.json --write-out '%{http_code}' "$market_url")"
