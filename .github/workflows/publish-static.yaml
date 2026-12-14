@@ -63,7 +63,15 @@ jobs:
             echo "Cannot read previous market.json: HTTP $status" >&2
             exit 1
           fi
-          pnpm worker download --start 1998-01-01 --end "$(date -u +%F)" --ndx-provider FRED --no-crosscheck "${previous[@]}" --output apps/web/dist/web/browser/market.json
+          if pnpm worker download --start 1998-01-01 --end "$(date -u +%F)" --ndx-provider FRED --no-crosscheck "${previous[@]}" --output apps/web/dist/web/browser/market.json 2>&1 | tee /tmp/stable-funds-market-download.log; then
+            :
+          elif [ "$status" = "200" ] && grep -Eq 'Missing required historical series|Historical data incomplete: last common' /tmp/stable-funds-market-download.log; then
+            echo "::warning::Providers have not published a complete common session; retaining the previous market.json unchanged."
+            cp /tmp/stable-funds-previous.json apps/web/dist/web/browser/market.json
+          else
+            echo "::error::Market generation failed; refusing to publish without a verified feed." >&2
+            exit 1
+          fi
       - name: Enable SPA navigation on GitHub Pages
         run: cp apps/web/dist/web/browser/index.html apps/web/dist/web/browser/404.html
       - uses: actions/upload-pages-artifact@v3
