@@ -17,7 +17,7 @@ type AssetChoice = 'STOCK' | Exclude<GlobalAsset, `STOCK:${string}`>;
     <header class="page-heading"><div><p class="eyebrow">CONFIGURACIÓN GLOBAL</p><h1>Aportación e instrumentos</h1><p>Datos declarados por usted. Sin un instrumento válido no se genera una orden ejecutable.</p></div><a routerLink="/resumen" class="text-link">Volver al plan mensual →</a></header>
     <section class="panel allocation-panel" aria-labelledby="allocation-title">
       <div class="section-heading"><div><p class="eyebrow">ESTRATEGIA DE CARTERA</p><h2 id="allocation-title">Distribución objetivo</h2></div></div>
-      <p>Elija una asignación versionada. El motor V3 y sus reglas internas no cambian.</p>
+      <p>Elija una asignación versionada. El motor V9 y sus reglas internas no cambian.</p>
       <div class="allocation-grid" role="group" aria-label="Distribuciones objetivo disponibles">
         @for (option of allocationCards(); track option.version) {
           <article class="allocation-card" [class.selected-allocation]="store.config()?.allocationVersion === option.version">
@@ -31,7 +31,7 @@ type AssetChoice = 'STOCK' | Exclude<GlobalAsset, `STOCK:${string}`>;
       @if (allocationNotice()) { <p class="notice success" role="status">{{ allocationNotice() }}</p> }
       @if (allocationError()) { <p class="notice danger" role="alert">{{ allocationError() }}</p> }
     </section>
-    <section class="panel settings-panel"><p class="eyebrow">APORTACIÓN PROSPECTIVA</p><h2>Importe mensual total</h2><p>Se reparte según la distribución activa. El núcleo V3 recibe el objetivo vigente del motor y conserva sus reglas.</p>
+    <section class="panel settings-panel"><p class="eyebrow">APORTACIÓN PROSPECTIVA</p><h2>Importe mensual total</h2><p>Se reparte según la distribución activa. El núcleo V9 recibe el objetivo vigente del motor y conserva sus reglas.</p>
       <form (ngSubmit)="saveMonthly()" #monthlyForm="ngForm"><div class="field"><label for="global-monthly">Aportación mensual (EUR)</label><input id="global-monthly" name="monthly" type="text" inputmode="decimal" [(ngModel)]="monthly" required [disabled]="store.busy()" aria-describedby="global-monthly-help"><p id="global-monthly-help" class="hint">Los planes ya creados conservan sus importes. No registra un ingreso ni ejecuta una compra.</p></div>@if (monthlyError()) { <p class="notice danger" role="alert">{{ monthlyError() }}</p> }<button type="submit" class="primary" [disabled]="monthlyForm.invalid || store.busy()">Guardar aportación mensual</button></form>
     </section>
     <section class="panel" aria-labelledby="instruments-title"><div class="section-heading"><div><p class="eyebrow">REGISTRO LOCAL</p><h2 id="instruments-title">Instrumentos disponibles para el plan</h2></div><button type="button" class="primary" (click)="open()" [disabled]="store.busy()">Añadir instrumento</button></div>
