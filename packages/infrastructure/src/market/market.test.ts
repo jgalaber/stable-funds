@@ -3,7 +3,7 @@ import type { MarketRow, PriceObservation } from '@stable-funds/contracts';
 import { CALENDAR_REVISION, isCompleteMonthEnd, isFinalClose, isNyseSession, latestCompleteSession, nextNyseSession, nyseCloseInstant, nyseSessions } from './calendar.js';
 import { alignObservations, createDataset, exportDatasetCsv, exportDatasetJson, historicalAth, importDatasetCsv, importDatasetJson, validateMarketRows, type MarketDataset } from './dataset.js';
 import { fetchDocument, sha256, type HttpDocument } from './http.js';
-import { crosscheckNdx, downloadMsci, downloadYahoo, parseFred, parseMsci, parseYahoo } from './providers.js';
+import { crosscheckNdx, downloadFred, downloadMsci, downloadYahoo, parseFred, parseMsci, parseYahoo } from './providers.js';
 import { buildSnapshots } from './snapshots.js';
 import { appendHistoricalDataset } from './historical.js';
 import { FRED_FIXTURE, MSCI_EUR_NET_FIXTURE, YAHOO_NDX_FIXTURE, YAHOO_SPY_FIXTURE } from './fixtures/responses.js';
@@ -65,6 +65,17 @@ describe('HTTP production adapters with marked synthetic response fixtures', () 
     expect(parseMsci(fixtureDocument(MSCI_EUR_NET_FIXTURE, 'MSCI'), 'EUR', 'NETR', asOf).observations).toHaveLength(2);
     expect(() => parseMsci(fixtureDocument(MSCI_EUR_NET_FIXTURE, 'MSCI'), 'USD', 'STRD', asOf)).toThrow(/variant/);
     expect(() => parseFred(fixtureDocument('<html>blocked</html>', 'FRED'), asOf)).toThrow(/header/);
+  });
+  it('filters a full-history FRED response to the requested NYSE range', async () => {
+    const range = { start: '2026-12-12', end: '2026-12-14', asOf: '2026-12-15T12:00:00Z' };
+    const body = 'observation_date,NASDAQ100\n1986-01-02,131.250\n2026-12-11,1000\n2026-12-14,1010\n';
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response(body));
+    const result = await downloadFred(range, { fetch: fetcher });
+    expect(result.observations.map(item => [item.session, item.value])).toEqual([['2026-12-14', 1010]]);
+    expect(result.raw).toBe(body);
+    const url = new URL(String(fetcher.mock.calls[0][0]));
+    expect(url.searchParams.get('cosd')).toBe(range.start);
+    expect(url.searchParams.get('coed')).toBe(range.end);
   });
   it('constructs actual Yahoo and original MSCI HTTP queries with injected fetch', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(YAHOO_SPY_FIXTURE)).mockResolvedValueOnce(new Response(MSCI_EUR_NET_FIXTURE));
@@ -174,9 +185,10 @@ describe('aligned original FX, reconstruction, snapshots and offline imports', (
     const transport = (session: string): MarketDataset => {
       const yahoo = (symbol: 'SPY' | 'QQQ') => fixtureDocument(JSON.stringify({ chart: { result: [{ meta: { symbol, currency: 'USD' }, timestamp: [Date.parse(`${session}T14:30:00Z`) / 1000], indicators: { quote: [{ close: [110] }], adjclose: [{ adjclose: [100] }] } }] } }), 'YAHOO');
       const msci = (currency: 'EUR' | 'USD', variant: 'NETR' | 'STRD') => fixtureDocument(JSON.stringify({ msci_index_code: '990100', index_variant_type: variant, ISO_currency_symbol: currency, indexes: { INDEX_LEVELS: [{ calc_date: Number(session.replaceAll('-', '')), level_eod: 100 }] } }), 'MSCI');
-      const fred = fixtureDocument(`observation_date,NASDAQ100\n${session},1000\n`, 'FRED');
+      const fred = fixtureDocument(`observation_date,NASDAQ100\n1986-01-02,131.250\n${session},1000\n`, 'FRED');
+      fred.provenance.url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=NASDAQ100&cosd=${session}&coed=${session}`;
       const documents = [fred, yahoo('SPY'), yahoo('QQQ'), msci('EUR', 'NETR'), msci('EUR', 'STRD'), msci('USD', 'STRD')];
-      const results = [parseFred(fred, asOf), parseYahoo(documents[1]!, 'SPY', asOf), parseYahoo(documents[2]!, 'QQQ', asOf), parseMsci(documents[3]!, 'EUR', 'NETR', asOf), parseMsci(documents[4]!, 'EUR', 'STRD', asOf), parseMsci(documents[5]!, 'USD', 'STRD', asOf)];
+      const results = [parseFred(fred, asOf, { start: session, end: session }), parseYahoo(documents[1]!, 'SPY', asOf), parseYahoo(documents[2]!, 'QQQ', asOf), parseMsci(documents[3]!, 'EUR', 'NETR', asOf), parseMsci(documents[4]!, 'EUR', 'STRD', asOf), parseMsci(documents[5]!, 'USD', 'STRD', asOf)];
       return createDataset(results.flatMap(result => result.observations), documents.map(document => ({ ...document.provenance, rawBody: document.body })), { asOf }, asOf, ['SYNTHETIC TRANSPORT FIXTURE — not historical observations']);
     };
     const previous = transport('2026-12-01'), incremental = transport('2026-12-02');

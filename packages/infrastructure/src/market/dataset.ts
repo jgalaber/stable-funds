@@ -103,8 +103,11 @@ export function validateDataset(value: unknown): MarketDataset {
       if (!selected.length) continue;
       const series = selected[0].series, document = { body: source.rawBody!, provenance: source };
       let parsed: ProviderResult;
-      if (source.provider === 'FRED') parsed = parseFred(document, data.asOf);
-      else if (source.provider === 'YAHOO') parsed = parseYahoo(document, series === 'NDX_USD' ? '^NDX' : series === 'SPY_ADJ_USD' ? 'SPY' : 'QQQ', data.asOf);
+      if (source.provider === 'FRED') {
+        const url = new URL(source.url);
+        const start = url.searchParams.get('cosd'), end = url.searchParams.get('coed');
+        parsed = start && end ? parseFred(document, data.asOf, { start, end }) : parseFred(document, data.asOf);
+      } else if (source.provider === 'YAHOO') parsed = parseYahoo(document, series === 'NDX_USD' ? '^NDX' : series === 'SPY_ADJ_USD' ? 'SPY' : 'QQQ', data.asOf);
       else parsed = parseMsci(document, series === 'WORLD_PRICE_USD' ? 'USD' : 'EUR', series === 'WORLD_NET_EUR' ? 'NETR' : 'STRD', data.asOf);
       if (selected.length !== parsed.observations.length || selected.some((item, index) => {
         const original = parsed.observations[index];

@@ -42,14 +42,24 @@ export async function downloadYahoo(symbol: YahooSymbol, range: HistoricalRange,
   url.search = new URLSearchParams({ period1: String(Date.parse(`${range.start}T00:00:00Z`) / 1_000), period2: String(Date.parse(`${range.end}T00:00:00Z`) / 1_000 + 86_400), interval: '1d', events: 'history', includeAdjustedClose: 'true' }).toString();
   return parseYahoo(await fetchDocument(url.toString(), 'YAHOO', options), symbol, range.asOf);
 }
-export function parseFred(document: HttpDocument, asOf: string): ProviderResult {
+export function parseFred(document: HttpDocument, asOf: string, range?: Pick<HistoricalRange, 'start' | 'end'>): ProviderResult {
   parseAsOf(asOf);
+  if (range) {
+    parseSession(range.start); parseSession(range.end);
+    if (range.start > range.end) throw new Error('Historical start exceeds end');
+  }
   const lines = document.body.replace(/^\uFEFF/, '').trim().split(/\r?\n/);
   if (!/^(observation_date|DATE),NASDAQ100$/.test(lines[0] ?? '')) throw new Error('Invalid FRED NASDAQ100 CSV header');
   const observations: PriceObservation[] = [];
   for (const line of lines.slice(1)) {
     const fields = line.split(','); if (fields.length !== 2) throw new Error('Invalid FRED CSV row');
-    const [session, raw] = fields; parseSession(session);
+    const [session, raw] = fields;
+    if (range && (session < range.start || session > range.end)) {
+      const date = new Date(`${session}T00:00:00.000Z`);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(session) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== session) throw new Error(`Invalid session: ${session}`);
+      continue;
+    }
+    parseSession(session);
     if (raw === '.' || raw === '') continue;
     if (!isNyseSession(session)) continue;
     observations.push(observation('NDX_USD', session, Number(raw), 'USD', 'PRICE', document, asOf));
@@ -60,7 +70,7 @@ export async function downloadFred(range: HistoricalRange, options: HttpOptions 
   validateRange(range);
   const url = new URL('https://fred.stlouisfed.org/graph/fredgraph.csv');
   url.search = new URLSearchParams({ id: 'NASDAQ100', cosd: range.start, coed: range.end }).toString();
-  return parseFred(await fetchDocument(url.toString(), 'FRED', options), range.asOf);
+  return parseFred(await fetchDocument(url.toString(), 'FRED', options), range.asOf, range);
 }
 export function parseMsci(document: HttpDocument, currency: 'EUR' | 'USD', variant: 'NETR' | 'STRD', asOf: string): ProviderResult {
   parseAsOf(asOf);
