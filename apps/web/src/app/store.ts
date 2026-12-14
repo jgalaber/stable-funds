@@ -32,11 +32,10 @@ export class MarketStore {
   async updateMarket(): Promise<boolean> {
     return this.change(async () => {
       const response = await fetch(new URL('market.json', document.baseURI), { cache: 'no-store', credentials: 'omit' });
-      if (!response.ok) throw new Error(`No se ha actualizado el mercado (${response.status}). Se conservan los datos anteriores; puede importar un archivo.`);
+      if (!response.ok) throw new Error(`No se ha actualizado el mercado (${response.status}). Se conservan los datos anteriores; vuelva a intentarlo más tarde.`);
       await this.importText(await response.text());
     });
   }
-  importMarket(text: string): Promise<boolean> { return this.change(() => this.importText(text)); }
   private async importText(text: string): Promise<void> {
     try { await this.workspace!.importMarket(text); }
     catch (error) {

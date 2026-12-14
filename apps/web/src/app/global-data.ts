@@ -10,11 +10,11 @@ import { DayPipe } from './format';
   imports: [ConfirmDialogComponent, DayPipe],
   template: `
     <header class="page-heading"><div><p class="eyebrow">DATOS Y COPIAS</p><h1>Sus datos, bajo su control</h1><p>Fondos, saldos, aportaciones y pasos se guardan en este navegador. Nada se sube al descargar una copia.</p></div></header>
-    <section class="panel"><h2>Datos de mercado</h2><p>Último cierre disponible: {{ market.status().data?.lastSession | day }}. Los precios de los índices sirven al motor V9; no sustituyen el valor real que usted registra para cada fondo.</p><div class="data-actions"><button class="primary" (click)="market.updateMarket()" [disabled]="disabled()">Actualizar mercado</button></div><div class="field data-file"><label for="market-file">Importar mercado con procedencia (JSON o CSV)</label><input id="market-file" type="file" accept=".json,.csv" (change)="importMarket($event)" [disabled]="disabled()"></div>
+    <section class="panel"><h2>Datos de mercado</h2><p>Último cierre disponible: {{ market.status().data?.lastSession | day }}. La web actualiza automáticamente el market.json del mismo origen al abrirse; aquí puede reintentar. Los índices sirven al motor V9 y no sustituyen el valor real que registra para cada fondo.</p><div class="data-actions"><button class="primary" (click)="market.updateMarket()" [disabled]="disabled()">Actualizar mercado</button></div>
       @if (market.notice()) { <p class="notice success" role="status">{{ market.notice() }}</p> }
       @if (market.error()) { <p class="notice warning" role="alert">{{ market.error() }}</p> }
     </section>
-    <section class="panel"><h2>Guardar una copia de mi cartera</h2><p>Incluye instrumentos, saldos iniciales, aportaciones, valoraciones, planes y ejecuciones. Los datos de mercado se descargan o importan por separado.</p><div class="data-actions"><button class="primary" (click)="download()" [disabled]="disabled()">Descargar copia de mi cartera</button><button class="secondary" (click)="store.reload()" [disabled]="disabled()">Recargar desde IndexedDB</button></div>@if (notice()) { <p class="notice success" role="status">{{ notice() }}</p> }</section>
+    <section class="panel"><h2>Guardar una copia de mi cartera</h2><p>Incluye instrumentos, saldos iniciales, aportaciones, valoraciones, planes y ejecuciones. Los datos de mercado se actualizan por separado desde el feed publicado.</p><div class="data-actions"><button class="primary" (click)="download()" [disabled]="disabled()">Descargar copia de mi cartera</button><button class="secondary" (click)="store.reload()" [disabled]="disabled()">Recargar desde IndexedDB</button></div>@if (notice()) { <p class="notice success" role="status">{{ notice() }}</p> }</section>
     <section class="panel"><h2>Restaurar mi cartera</h2><p>Se valida la copia antes de reemplazar su cartera. Descargue antes la copia actual; una copia inválida no cambia los datos guardados.</p><div class="field data-file"><label for="global-backup">Archivo de copia de cartera (.json)</label><input id="global-backup" type="file" accept=".json,application/json" (change)="choose($event)" [disabled]="disabled()"></div><button class="secondary" (click)="prepare()" [disabled]="disabled() || !file()">Revisar y restaurar…</button></section>
     <section class="panel"><h2>Privacidad</h2><p>El almacenamiento pertenece a <strong class="break-anywhere">{{ origin }}</strong>. No hay cuentas ni sincronización remota. Borrar los datos del navegador sin una copia elimina su cartera. Los archivos exportados no están cifrados: protéjalos.</p></section>
     @if (error()) { <p class="notice danger" role="alert">{{ error() }}</p> }
@@ -50,14 +50,6 @@ export class GlobalDataComponent {
     if (this.disabled()) return;
     try { downloadBlob(this.store.exportJson(), `stable-funds-${new Date().toISOString().slice(0, 10)}.json`, 'application/json;charset=utf-8'); this.notice.set('Copia de su cartera descargada.'); }
     catch (error) { this.error.set(errorMessage(error)); }
-  }
-  async importMarket(event: Event): Promise<void> {
-    const file = (event.target as HTMLInputElement).files?.item(0);
-    if (!file || this.disabled()) return;
-    this.reading.set(true);
-    try { await this.market.importMarket(await file.text()); }
-    catch (error) { this.error.set(errorMessage(error)); }
-    finally { this.reading.set(false); }
   }
   async prepare(): Promise<void> {
     const file = this.file(); if (!file || this.disabled()) return;

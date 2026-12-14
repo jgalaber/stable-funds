@@ -18,11 +18,11 @@ hash -r
 pnpm web
 ```
 
-Abre `http://localhost:4200`. No se necesita `.env`, clave de instalación ni cuenta. Crea una cartera y entra en **Datos** para importar mercado o recuperar una copia. Sin cotizaciones verificadas suficientes no hay valoración ni señales inventadas. PAPER simula; MANUAL registra hechos confirmados y no convierte un backtest en tu rentabilidad personal.
+Abre `http://localhost:4200`. No se necesita `.env`, clave de instalación ni cuenta. Crea una cartera y entra en **Datos** para actualizar el feed de mercado o recuperar una copia. Sin cotizaciones verificadas suficientes no hay valoración ni señales inventadas. PAPER simula; MANUAL registra hechos confirmados y no convierte un backtest en tu rentabilidad personal.
 
 ## Datos personales y copias
 
-- **Exportar JSON** desde Datos guarda una copia completa versionada: carteras, revisiones de configuración, libro y mercado/procedencia. Los derivados se reconstruyen al restaurar. No contiene cuentas, contraseñas ni sesiones.
+- **Exportar JSON** desde Datos guarda una copia completa versionada de carteras, revisiones de configuración y libro. No incluye `market.json`; el feed se descarga del mismo origen. Los derivados se reconstruyen al restaurar. No contiene cuentas, contraseñas ni sesiones.
 - **Importar JSON** reemplaza todo el espacio local, tras confirmación y validación íntegra. Exporta antes la copia actual. No es una fusión entre dispositivos.
 - **Exportar CSV** genera el libro para consulta/hoja de cálculo. **No es un backup restaurable** ni contiene toda la configuración/mercado.
 - La información está ligada al **navegador, perfil y origen** (protocolo, dominio y puerto). Borrar datos del sitio, usar modo privado, cambiar de origen o perder el dispositivo puede perderla. No hay recuperación por email ni sincronización automática.
@@ -36,7 +36,7 @@ pnpm migrate:local --file data/stable-funds.sqlite --output data/browser-backup.
 
 El migrador lee SQLite en modo solo lectura y crea un JSON privado (nunca assets). Importa ese archivo desde Datos en la web. No migra secretos de cuentas. Conserva la base antigua como archivo privado; la web no la utiliza.
 
-## Mercado: importar o publicar un feed opcional
+## Mercado: feed estático opcional
 
 El navegador no consulta directamente Yahoo/MSCI/FRED: las restricciones CORS y derechos de uso no se resuelven cambiando de hosting. La herramienta local descarga fuentes reales y conserva procedencia:
 
@@ -45,7 +45,7 @@ pnpm worker help
 pnpm worker download --start 1998-01-01 --end 2026-12-08 --output data/market.json
 ```
 
-Importa `data/market.json` en Datos, o su CSV de mercado con metadatos compatibles. **Un CSV de mercado y un CSV del libro son formatos distintos**. El JSON N15 congelado de investigación no es mercado operativo y se rechaza para esa función. Ausencia de fuentes, errores de red o datos caducados no se sustituyen por datos demo.
+La web no acepta archivos de mercado adjuntos. `pnpm worker download` crea un `MarketDataset` con procedencia para backtests locales o para publicarse como `market.json` junto a `index.html`. El navegador obtiene automáticamente ese feed del mismo origen y permite reintentar desde **Datos**. Los CSV con metadatos y el JSON N15 congelado no son importables desde la interfaz. Ausencia de fuentes, errores de red o datos caducados no se sustituyen por datos demo.
 
 Al abrir la aplicación, después de cargar IndexedDB, se intenta automáticamente un GET de `market.json` junto al `index.html`; también se puede reintentar desde Datos. La URL es del mismo origen y respeta el `base href` en subdirectorios. Un 404/error muestra aviso, conserva los datos previos y no crea una señal fresca. El feed contiene solo mercado/procedencia, nunca carteras, saldos ni backups personales.
 

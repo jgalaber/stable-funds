@@ -22,7 +22,7 @@ hash -r
 pnpm web
 ```
 
-La web en `http://localhost:4200` no necesita backend, proxy API, `.env`, cuenta ni fixtures cargadas automáticamente. IndexedDB está separada por origen: desarrollo y despliegue no comparten datos. Importa un mercado válido o JSON completo desde Datos; usa un perfil/origen de pruebas para no sustituir tu espacio real.
+La web en `http://localhost:4200` no necesita backend, proxy API, `.env`, cuenta ni fixtures cargadas automáticamente. IndexedDB está separada por origen: desarrollo y despliegue no comparten datos. El mercado llega de `market.json` servido en el mismo origen; **Datos** permite reintentar la descarga, pero no adjuntar archivos de mercado. La restauración de copias JSON de cartera sigue disponible.
 
 ```bash
 pnpm worker help
