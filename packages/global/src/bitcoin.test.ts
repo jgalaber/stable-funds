@@ -57,8 +57,9 @@ describe('Bitcoin to V9', () => {
     expect(engine.getDashboard().bitcoin).toMatchObject({ cashCents: 0, baseCents: 1298000, valueCents: 20000 });
   });
 
-  it('keeps stale proceeds in cash, prepares once and honors the execution date', () => {
+  it('does not recommend a Bitcoin sale with stale data and keeps stale proceeds in cash', () => {
     const stale = example(40000, { ...evaluation, dataStatus: 'STALE' });
+    expect(stale.getDashboard().bitcoin.suggestedCents).toBe(0);
     stale.recordBitcoinSale(input);
     const sale = stale.getDashboard().bitcoin.sales[0]!;
     expect(sale.orders).toHaveLength(0);

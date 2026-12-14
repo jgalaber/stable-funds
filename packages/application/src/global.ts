@@ -19,12 +19,6 @@ interface GlobalServiceOptions {
   evaluation?: (config: StrategyConfig) => V3Evaluation;
 }
 
-function hasAllocationVersion(value: unknown): boolean {
-  if (!value || typeof value !== 'object' || Array.isArray(value) || !('config' in value)) return false;
-  const config = value.config;
-  return !!config && typeof config === 'object' && !Array.isArray(config) && Object.hasOwn(config, 'allocationVersion');
-}
-
 export class GlobalPortfolioService {
   private readonly now: () => Date;
   private readonly evaluation?: (config: StrategyConfig) => V3Evaluation;
@@ -93,7 +87,6 @@ export class GlobalWorkspace {
   static async open(options: { now?: () => Date; evaluation?: (config: StrategyConfig) => V3Evaluation } = {}): Promise<GlobalWorkspace> {
     const storage = await BrowserStorage.open();
     const stored = await storage.loadGlobal();
-    const needsAllocationMigration = !hasAllocationVersion(stored.global);
     const now = options.now ?? (() => new Date());
     const repository = new GlobalRepository(validateGlobalState(stored.global, now().toISOString().slice(0, 10)));
     const v3Repository = new LocalRepository({ ...stored.personal, market: stored.market });
@@ -103,7 +96,6 @@ export class GlobalWorkspace {
     if (repository.state.config.v3.strategyId !== V9_CONFIG.strategyId) {
       await workspace.upgradeCore(repository, stored);
     }
-    if (needsAllocationMigration) await workspace.mutate(service => service.updateAllocationVersion('V2'));
     return workspace;
   }
 
@@ -158,7 +150,6 @@ export class GlobalWorkspace {
     return this.enqueue(async () => {
       const imported = JSON.parse(text);
       const candidate = restoreGlobalBackup(imported, this.now().toISOString().slice(0, 10));
-      if (!hasAllocationVersion(imported)) new GlobalPortfolioService(candidate, { now: this.now, evaluation: this.evaluation }).updateAllocationVersion('V2');
       if (candidate.state.config.v3.strategyId !== V9_CONFIG.strategyId) {
         return this.upgradeCore(candidate, await this.storage.loadGlobal(), this.revision);
       }

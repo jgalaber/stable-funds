@@ -243,6 +243,26 @@ describe('MonthlyPlanService through GlobalPortfolioEngine', () => {
     expect(plan.blockTargets).toMatchObject({ STOCK: 13000, HEALTHCARE: 5000, GOLD: 10000, EUROPE: 5000, EMERGING_MARKETS: 5000, BITCOIN: 2000 });
   });
 
+  it('caps recalculated monthly orders after a committed purchase', () => {
+    const service = engine(legacyState(), evaluation());
+    service.saveInstrument(stockInput);
+    service.createMonthlyPlan('2026-01');
+    const stock = operation(service.exportBackup(), 'STOCK', 'STOCK:AAPL');
+    expect(stock.targetCents).toBe(18000);
+    service.confirmOperation(stock.id, { amountCents: stock.targetCents, effectiveAt: '2026-01-16' });
+
+    service.updateAllocationVersion('V2');
+    const plan = service.createMonthlyPlan('2026-01');
+    const state = service.exportBackup();
+    const active = state.operations.filter(item => item.planId === plan.id && !['SUPERSEDED', 'CANCELLED', 'FAILED'].includes(item.status));
+    const allocated = active.reduce((sum, item) => sum + item.targetCents, plan.reservedStockCents);
+
+    expect(state.operations.find(item => item.id === stock.id)).toMatchObject({ status: 'SETTLED', targetCents: 18000, executedCents: 18000 });
+    expect(plan).toMatchObject({ allocationVersion: 'V2', totalCents: 100000 });
+    expect(allocated).toBeLessThanOrEqual(plan.totalCents);
+    expect(allocated).toBe(plan.totalCents);
+  });
+
   it('keeps stale or unavailable V3 data non-executable instead of inventing an allocation', () => {
     const service = engine(initialGlobalState(), { ...evaluation(null), dataStatus: 'STALE' });
     service.createMonthlyPlan('2026-01');

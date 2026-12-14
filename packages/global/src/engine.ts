@@ -109,11 +109,13 @@ export class GlobalPortfolioEngine {
 
   getDashboard(): GlobalDashboard {
     const evaluation = this.evaluate();
+    const bitcoin = bitcoinReview(this.current, this.now().toISOString().slice(0, 10));
+    if (evaluation?.dataStatus !== 'CURRENT') bitcoin.suggestedCents = 0;
     const plan = [...this.current.plans].sort((left, right) => left.month.localeCompare(right.month)).at(-1) ?? null;
     const operations = plan ? this.current.operations.filter(operation => operation.planId === plan.id) : [];
     const performanceSeries = typeof this.performance === 'function' ? this.performance(this.state) : this.performance;
     return {
-      bitcoin: copy(bitcoinReview(this.current, this.now().toISOString().slice(0, 10))),
+      bitcoin: copy(bitcoin),
       config: this.getConfig(), plan: copy(plan), operations: copy(operations),
       holdings: instrumentHoldings(this.current),
       valuations: this.rebalancing.valuations(this.current),

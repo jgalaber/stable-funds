@@ -19,6 +19,26 @@ interface DesiredOperation {
 
 const keyOf = (operation: Pick<GlobalOperation, 'block' | 'asset'>): string => `${operation.block}:${operation.asset}`;
 
+function fitDesiredBudget(desired: readonly DesiredOperation[], budgetCents: number): DesiredOperation[] {
+  const totalCents = desired.reduce((sum, operation) => sum + operation.targetCents, 0);
+  if (totalCents <= budgetCents) return [...desired];
+  if (budgetCents <= 0 || totalCents === 0) return [];
+  const denominator = BigInt(totalCents);
+  const rows = desired.map((operation, index) => {
+    const product = BigInt(budgetCents) * BigInt(operation.targetCents);
+    return { operation, index, targetCents: Number(product / denominator), remainder: product % denominator };
+  });
+  let remaining = budgetCents - rows.reduce((sum, row) => sum + row.targetCents, 0);
+  for (const row of [...rows].sort((left, right) => left.remainder > right.remainder ? -1 : left.remainder < right.remainder ? 1 : left.index - right.index)) {
+    if (remaining === 0) break;
+    row.targetCents++;
+    remaining--;
+  }
+  return rows.filter(row => row.targetCents > 0).map(row => row.targetCents === row.operation.targetCents
+    ? row.operation
+    : { ...row.operation, targetCents: row.targetCents, reason: row.operation.reason.includes('presupuesto mensual restante') ? row.operation.reason : `${row.operation.reason}; ajustado al presupuesto mensual restante` });
+}
+
 export class MonthlyPlanService {
   constructor(
     private readonly allocation = new AllocationService(),
@@ -37,27 +57,43 @@ export class MonthlyPlanService {
     const next = copy(state) as GlobalState & { operations: GlobalOperation[]; plans: MonthlyPlan[] };
     const timestamp = this.now().toISOString();
     const existing = next.operations.filter(operation => operation.planId === planId);
+    const reservedStockCents = state.instruments.some(instrument => instrument.kind === 'STOCK') ? 0 : blockTargets.STOCK;
+    const committed = existing.filter(operation => ['SUBMITTED', 'PARTIALLY_EXECUTED', 'SETTLED'].includes(operation.status) &&
+      (operation.status === 'SETTLED' || operation.instrumentId !== null || operation.executedCents > 0));
+    const committedByBlock = new Map<GlobalBlock, bigint>();
+    for (const operation of committed) committedByBlock.set(operation.block, (committedByBlock.get(operation.block) ?? 0n) + BigInt(operation.targetCents));
+    const committedKeys = new Set(committed.map(keyOf));
+    const committedCents = committed.reduce((sum, operation) => sum + BigInt(operation.targetCents), 0n);
+    const availableCents = BigInt(totalCents) - BigInt(reservedStockCents) - committedCents;
+    const remainingForBlock = (block: GlobalBlock) => {
+      const remaining = BigInt(blockTargets[block]) - (committedByBlock.get(block) ?? 0n);
+      return Number(remaining > 0n ? remaining : 0n);
+    };
+    const flexible = desired.filter(operation => !committedKeys.has(keyOf(operation)));
+    const coreBudgeted = new Map<string, DesiredOperation>(fitDesiredBudget(flexible.filter(operation => operation.block === 'V3'), remainingForBlock('V3')).map(operation => [keyOf(operation), operation] as const));
+    const blockBudgeted = flexible.flatMap(operation => {
+      if (operation.block === 'V3') {
+        const coreOperation = coreBudgeted.get(keyOf(operation));
+        return coreOperation ? [coreOperation] : [];
+      }
+      const targetCents = Math.min(operation.targetCents, remainingForBlock(operation.block));
+      return targetCents > 0 ? [targetCents === operation.targetCents ? operation : { ...operation, targetCents, reason: `${operation.reason}; ajustado al presupuesto mensual restante` }] : [];
+    });
+    const budget = Number(availableCents > 0n ? availableCents : 0n);
+    const budgeted = new Map<string, DesiredOperation>(fitDesiredBudget(blockBudgeted, budget).map(operation => [keyOf(operation), operation] as const));
     const kept = new Set<string>();
 
     for (const wanted of desired) {
-      const candidates = existing.filter(operation => keyOf(operation) === keyOf(wanted) && operation.status !== 'SUPERSEDED');
+      const key = keyOf(wanted);
+      if (committedKeys.has(key)) continue;
+      const constrained = budgeted.get(key);
+      if (!constrained) continue;
+      const candidates = existing.filter(operation => keyOf(operation) === key && operation.status !== 'SUPERSEDED');
       const active = candidates.find(operation => ['PENDING', 'SUBMITTED', 'PARTIALLY_EXECUTED'].includes(operation.status) && (operation.status === 'PENDING' || operation.instrumentId !== null || operation.executedCents > 0));
       const current = active ?? candidates.at(-1);
-      if (current && (current.status === 'SETTLED' || ['SUBMITTED', 'PARTIALLY_EXECUTED'].includes(current.status) && (current.instrumentId !== null || current.executedCents > 0))) {
+      if (current && this.equivalent(current, constrained)) {
         kept.add(current.id);
         continue;
-      }
-      if (current && this.equivalent(current, wanted)) {
-        kept.add(current.id);
-        continue;
-      }
-      let constrained = wanted;
-      if (wanted.block === 'V3') {
-        const committedCents = existing.filter(operation => operation.block === 'V3' && ['SUBMITTED', 'PARTIALLY_EXECUTED', 'SETTLED'].includes(operation.status) && (operation.status === 'SETTLED' || operation.instrumentId !== null || operation.executedCents > 0))
-          .reduce((sum, operation) => sum + operation.targetCents, 0);
-        const targetCents = Math.min(wanted.targetCents, Math.max(0, blockTargets.V3 - committedCents));
-        if (targetCents === 0) continue;
-        constrained = targetCents === wanted.targetCents ? wanted : { ...wanted, targetCents, reason: 'Remaining core budget after submitted or executed commitments' };
       }
       const id = this.nextId(existing, planId, constrained);
       const replacement: GlobalOperation = {
@@ -84,7 +120,6 @@ export class MonthlyPlanService {
       next.operations[index] = this.ledger.supersede(operation, null);
     }
 
-    const reservedStockCents = state.instruments.some(instrument => instrument.kind === 'STOCK') ? 0 : blockTargets.STOCK;
     const stockReserveCents = state.stockReserveCents - (oldPlan?.reservedStockCents ?? 0) + reservedStockCents;
     if (!Number.isSafeInteger(stockReserveCents) || stockReserveCents < 0) throw new RangeError('Stock reserve is inconsistent');
     next.stockReserveCents = stockReserveCents;
