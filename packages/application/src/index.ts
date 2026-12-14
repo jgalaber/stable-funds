@@ -59,9 +59,15 @@ export class PortfolioService {
       const policy = engine === 'V3_N15' ? 'AUTO' : input.corePolicy ?? portfolio.config.corePolicy ?? 'AUTO';
       const config = createStrategyConfig(engine, portfolio.config.initialCapitalCents, input.monthlyContributionCents ?? portfolio.config.monthlyContributionCents, policy);
       const updated = {...portfolio,config,configHash:configHash(config)};
-      const last = this.repository.latestSnapshot(id)?.session;
-      const effectiveSession = this.repository.nextSession(last ?? this.repository.latestExpectedSession(this.now().toISOString()) ?? this.now().toISOString().slice(0,10));
-      this.repository.savePortfolio(updated,{config,configHash:updated.configHash,effectiveSession,createdAt:this.now().toISOString()});
+      const timestamp = this.now().toISOString();
+      const lastSnapshot = this.repository.latestSnapshot(id)?.session;
+      const latestExpected = lastSnapshot ? null : this.repository.latestExpectedSession(timestamp);
+      const latestConfiguration = this.repository.configurations(id).at(-1)?.effectiveSession;
+      const effectiveFrom = [lastSnapshot, latestExpected, latestConfiguration]
+        .filter((session): session is string => !!session && session !== '0000-01-01')
+        .sort().at(-1) ?? timestamp.slice(0, 10);
+      const effectiveSession = this.repository.nextSession(effectiveFrom);
+      this.repository.savePortfolio(updated,{config,configHash:updated.configHash,effectiveSession,createdAt:timestamp});
       return updated;
     });
   }

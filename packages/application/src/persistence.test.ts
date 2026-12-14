@@ -84,6 +84,21 @@ describe('Local portfolio lifecycle',() => {
     expect(repository.snapshots('demo')).toEqual([]);
     expect(repository.ledger('demo')).toEqual([]);
   });
+
+  it('keeps manual event configuration hashes when settings change twice before market advances', () => {
+    const now = () => new Date('2026-12-09T23:59:59Z');
+    const repository = new LocalRepository();
+    const service = new PortfolioService(repository, { now });
+    service.createPortfolio({ id: 'manual', name: 'Manual', mode: 'MANUAL', startSession: '2026-12-09' });
+    const first = service.updateConfig('manual', { monthlyContributionCents: 100000 });
+    service.recordLedgerEvent('manual', { type: 'CONTRIBUTION', idempotencyKey: 'same-day-contribution', effectiveAt: '2026-12-09', amountCents: 10000, asset: 'WORLD' });
+    const second = service.updateConfig('manual', { monthlyContributionCents: 110000 });
+    const revisions = repository.configurations('manual');
+    expect(revisions.at(-2)?.configHash).toBe(first.configHash);
+    expect(revisions.at(-1)?.configHash).toBe(second.configHash);
+    expect(revisions.at(-2)!.effectiveSession < revisions.at(-1)!.effectiveSession).toBe(true);
+    expect(restoreLocalBackup(repository.exportBackup()).ledger('manual')).toHaveLength(1);
+  });
   it('versions 150 to 1000 EUR prospectively and preserves historical cash flows on replay',() => {
     const {service,repository} = setup(); demo(service,35); service.runDaily('demo');
     const old = repository.snapshots('demo'), oldHash = service.listPortfolios()[0]!.configHash;

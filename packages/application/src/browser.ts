@@ -87,6 +87,13 @@ export class BrowserWorkspace {
     });
   }
   exportJson(): string { return JSON.stringify(this.repository.exportBackup(), null, 2) + '\n'; }
+  marketLastUpdatedAt(): string | null {
+    const audit = this.repository.datasetAudits().at(-1);
+    if (!audit) return null;
+    const payload = audit.payload;
+    return payload && typeof payload === 'object' && 'asOf' in payload && typeof payload.asOf === 'string'
+      ? payload.asOf : audit.createdAt;
+  }
   importJson(text: string): Promise<void> {
     return this.enqueue(async () => {
       const candidate = restoreLocalBackup(JSON.parse(text));

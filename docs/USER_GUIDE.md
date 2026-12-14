@@ -55,7 +55,7 @@ Las proyecciones usan tasas anuales introducidas por ti; no son predicciones ni 
 
 ## Datos de mercado y copias
 
-**Datos** permite reintentar la actualización del `market.json` publicado en el mismo origen. Al abrir la aplicación se solicita automáticamente; se muestra un progreso mientras se valida y guarda. La interfaz no permite adjuntar archivos de mercado. Ante error se conserva el mercado anterior. Si cambia un histórico solapado, puedes revisar la nueva versión y aceptarla explícitamente conservando los hechos personales. El navegador no descarga proveedores externos como alternativa ni inventa cotizaciones. El JSON N15 congelado de investigación no sirve como mercado operativo.
+**Datos** muestra la última actualización publicada del feed (`asOf`) y el último cierre disponible; permite reintentar la actualización, pero no adjuntar archivos de mercado. Al abrir la aplicación se solicita automáticamente `market.json` del mismo origen, con progreso mientras se valida y guarda. Ante error se conserva el mercado anterior. Si cambia un histórico solapado, puedes revisar la nueva versión y aceptarla explícitamente conservando los hechos personales. El navegador no descarga proveedores externos como alternativa ni inventa cotizaciones. El JSON N15 congelado de investigación no sirve como mercado operativo.
 
 **Descargar copia de mi cartera** genera un JSON con instrumentos, saldos iniciales, aportaciones independientes, valoraciones, planes y ejecuciones. **No incluye los datos de mercado**: estos llegan desde el feed publicado en el mismo origen y no se adjuntan con la copia. Guarda varias versiones fuera del navegador; contienen información financiera y no están cifradas.
 

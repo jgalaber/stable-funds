@@ -10,7 +10,7 @@ import { DayPipe } from './format';
   imports: [ConfirmDialogComponent, DayPipe],
   template: `
     <header class="page-heading"><div><p class="eyebrow">DATOS Y COPIAS</p><h1>Sus datos, bajo su control</h1><p>Fondos, saldos, aportaciones y pasos se guardan en este navegador. Nada se sube al descargar una copia.</p></div></header>
-    <section class="panel"><h2>Datos de mercado</h2><p>Último cierre disponible: {{ market.status().data?.lastSession | day }}. La web actualiza automáticamente el market.json del mismo origen al abrirse; aquí puede reintentar. Los índices sirven al motor V9 y no sustituyen el valor real que registra para cada fondo.</p><div class="data-actions"><button class="primary" (click)="market.updateMarket()" [disabled]="disabled()">Actualizar mercado</button></div>
+    <section class="panel"><h2>Datos de mercado</h2><p role="status">Última actualización del feed: <time [attr.datetime]="market.lastUpdatedAt()">{{ lastUpdatedLabel() }}</time>. Último cierre disponible: {{ market.status().data?.lastSession | day }}. La web actualiza automáticamente el market.json del mismo origen al abrirse; aquí puede reintentar. Los índices sirven al motor V9 y no sustituyen el valor real que registra para cada fondo.</p><div class="data-actions"><button class="primary" (click)="market.updateMarket()" [disabled]="disabled()">Actualizar mercado</button></div>
       @if (market.notice()) { <p class="notice success" role="status">{{ market.notice() }}</p> }
       @if (market.error()) { <p class="notice warning" role="alert">{{ market.error() }}</p> }
     </section>
@@ -27,6 +27,12 @@ export class GlobalDataComponent {
   readonly store = inject(GlobalStore);
   readonly market = inject(MarketStore);
   readonly origin = location.origin;
+  readonly lastUpdatedLabel = computed(() => {
+    const value = this.market.lastUpdatedAt();
+    if (!value) return 'Sin registro';
+    const date = new Date(value);
+    return Number.isNaN(date.valueOf()) ? 'No disponible' : new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Madrid' }).format(date);
+  });
   readonly file = signal<File | null>(null);
   readonly reading = signal(false);
   readonly error = signal('');

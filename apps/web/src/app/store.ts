@@ -5,6 +5,12 @@ import type { DataStatus } from '@stable-funds/contracts';
 export interface Resource<T> { data: T | null; loading: boolean; error: string | null }
 export interface Problem { title: string; message: string }
 export const errorMessage = (error: unknown): string => error instanceof Error ? error.message : 'No se ha podido completar la operación. Vuelva a intentarlo.';
+const marketErrorMessage = (error: unknown): string => {
+  const message = errorMessage(error);
+  return message === 'Evento con configuración desconocida'
+    ? 'No se pudo validar el historial local; no se actualizó el mercado. Se conserva la última versión.'
+    : message;
+};
 
 @Injectable({ providedIn: 'root' })
 export class MarketStore {
@@ -13,6 +19,7 @@ export class MarketStore {
   readonly error = signal('');
   readonly notice = signal('');
   readonly status = signal<Resource<DataStatus>>({ data: null, loading: false, error: null });
+  readonly lastUpdatedAt = signal<string | null>(null);
   readonly revision = signal(0);
   readonly review = signal<string | null>(null);
 
@@ -20,13 +27,14 @@ export class MarketStore {
     if (this.workspace || this.busy()) return;
     this.busy.set(true);
     try { this.workspace = await BrowserWorkspace.open(); this.refresh(); }
-    catch (error) { this.error.set(errorMessage(error)); }
+    catch (error) { this.error.set(marketErrorMessage(error)); }
     finally { this.busy.set(false); }
     if (this.workspace) await this.updateMarket();
   }
   private refresh(): void {
     if (!this.workspace) return;
     this.status.set({ data: this.workspace.service.marketStatus(), loading: false, error: null });
+    this.lastUpdatedAt.set(this.workspace.marketLastUpdatedAt());
     this.revision.update(value => value + 1);
   }
   async updateMarket(): Promise<boolean> {
@@ -54,7 +62,7 @@ export class MarketStore {
       await this.workspace.reload();
       await work(); this.refresh(); this.review.set(null);
       this.notice.set('Datos de mercado actualizados.'); return true;
-    } catch (error) { this.error.set(errorMessage(error)); return false; }
+    } catch (error) { this.error.set(marketErrorMessage(error)); return false; }
     finally { this.busy.set(false); }
   }
 }

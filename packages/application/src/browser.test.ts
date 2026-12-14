@@ -29,6 +29,7 @@ describe('durable browser workspace', () => {
   it('survives reopening, preserves exact facts/configurations/market and rebuilds PAPER without duplicating derived inputs', async () => {
     const workspace = await BrowserWorkspace.open();
     await workspace.importMarket(JSON.stringify(dataset()));
+    expect(workspace.marketLastUpdatedAt()).toBe(dataset().asOf);
     await personal(workspace);
     await workspace.mutate(service => {
       service.createPortfolio({ id: 'paper', name: 'Paper fixture', mode: 'PAPER', synthetic: true, startSession: '2018-01-02' });
@@ -41,6 +42,7 @@ describe('durable browser workspace', () => {
     expect(summary.metrics).not.toBeNull();
     const reopened = await BrowserWorkspace.open();
     expect(contents(reopened)).toEqual(backup);
+    expect(reopened.marketLastUpdatedAt()).toBe(dataset().asOf);
     expect(reopened.service.summary('paper')).toMatchObject({ equityCents: summary.equityCents, metrics: summary.metrics, state: summary.state, snapshot: summary.snapshot });
     expect(reopened.service.allocations('manual').positions).toEqual({ WORLD: 24000, SP500: 0, NASDAQ: 0, CASH: 476000 });
     await reopened.importJson(workspace.exportJson());
