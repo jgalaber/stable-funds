@@ -31,8 +31,7 @@ export function bitcoinCash(state: GlobalState): number {
 export function bitcoinReview(state: GlobalState, today: string) {
   const values = blockHoldingValues(state);
   const blocks = GLOBAL_BLOCKS.filter(block => state.config.weightsBps[block] > 0);
-  const hasSelectedStock = state.instruments.some(instrument => instrument.kind === 'STOCK');
-  const missing = blocks.filter(block => !values.has(block) && !(block === 'STOCK' && !hasSelectedStock));
+  const missing = blocks.filter(block => !values.has(block));
   const arrivedPlans = state.plans.filter(plan => plan.month <= today.slice(0, 7));
   const arrivedPlanIds = new Set(arrivedPlans.map(plan => plan.id));
   const pending = state.operations.filter(operation => operation.planId !== null && arrivedPlanIds.has(operation.planId))

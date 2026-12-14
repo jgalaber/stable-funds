@@ -16,7 +16,8 @@ describe('declared holdings', () => {
     portfolio.recordHolding(opening);
     expect(portfolio.getDashboard().performance).toMatchObject({ contributedCents: 100000, currentValueCents: null, profitCents: null });
     expect(portfolio.getDashboard().valuations.find(value => value.block === 'V3')).toMatchObject({ valueCents: 120000, actualBps: null });
-    expect(portfolio.getDashboard().valuations.filter(value => value.block !== 'V3').every(value => value.valueCents === null)).toBe(true);
+    expect(portfolio.getDashboard().valuations.find(value => value.block === 'STOCK')).toMatchObject({ valueCents: 0, actualBps: null });
+    expect(portfolio.getDashboard().valuations.filter(value => value.block !== 'V3' && value.block !== 'STOCK').every(value => value.valueCents === null)).toBe(true);
   });
 
   it('rejects aggregate cents overflow without persisting the new record', () => {

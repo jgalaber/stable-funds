@@ -75,15 +75,34 @@ describe('RebalancingService and PortfolioValuationService', () => {
   });
 
 
-  it('returns null rather than fictitious zero weights or targets when valuations are absent', () => {
+  it('keeps unreported active balances unknown except unassigned stock picking', () => {
     const state = initialGlobalState();
     const valuations = new RebalancingService(now).valuations(state);
-    expect(valuations.every(item => item.valueCents === null && item.actualBps === null && item.targetCents === null && item.deviationCents === null)).toBe(true);
-    expect(valuations.find(item => item.block === 'EUROPE')).toMatchObject({ valueCents: null, targetBps: 500, targetCents: null, deviationCents: null });
+    expect(valuations.find(item => item.block === 'STOCK')).toMatchObject({ valueCents: 0, targetBps: 1300, actualBps: null, targetCents: null, deviationCents: null });
+    expect(valuations.filter(item => item.block !== 'STOCK').every(item => item.valueCents === null && item.actualBps === null && item.targetCents === null && item.deviationCents === null)).toBe(true);
     const engine = new GlobalPortfolioEngine(state, { now });
     expect(engine.annualReview(2026)).toMatchObject({ available: false, operations: [], contributionAlternativeCents: null });
     expect(engine.annualReview(2026).reason).toContain('EUROPE');
     expect(engine.getDashboard().performance).toMatchObject({ currentValueCents: null, profitCents: null, returnRatio: null, metrics: null });
+  });
+
+  it('counts unassigned stock as zero, but not a selected or explicitly valued stock position', () => {
+    const otherBlocks = [['V3', 60000], ['HEALTHCARE', 5000], ['GOLD', 10000], ['EUROPE', 5000], ['EMERGING_MARKETS', 5000], ['BITCOIN', 2000]] as const;
+    const unassigned = new GlobalPortfolioEngine(initialGlobalState(), { now });
+    for (const [block, amountCents] of otherBlocks) unassigned.recordValuation({ block, amountCents, effectiveAt: '2026-12-14' });
+    const unassignedDashboard = unassigned.getDashboard();
+    expect(unassignedDashboard.valuations.find(item => item.block === 'STOCK')).toMatchObject({ valueCents: 0, actualBps: 0 });
+    expect(unassignedDashboard.performance.currentValueCents).toBe(87000);
+
+    const selected = new GlobalPortfolioEngine(initialGlobalState(), { now });
+    selected.saveInstrument(stock);
+    for (const [block, amountCents] of otherBlocks) selected.recordValuation({ block, amountCents, effectiveAt: '2026-12-14' });
+    expect(selected.getDashboard().valuations.find(item => item.block === 'STOCK')).toMatchObject({ valueCents: null, actualBps: null });
+    expect(selected.getDashboard().performance.currentValueCents).toBeNull();
+
+    const explicitlyValued = new GlobalPortfolioEngine(initialGlobalState(), { now });
+    explicitlyValued.recordValuation({ block: 'STOCK', amountCents: 5000, effectiveAt: '2026-12-14' });
+    expect(explicitlyValued.getDashboard().valuations.find(item => item.block === 'STOCK')).toMatchObject({ valueCents: 5000, asOf: '2026-12-14' });
   });
 
   it('computes actual weights, deviations and a contributions-before-sales alternative', () => {

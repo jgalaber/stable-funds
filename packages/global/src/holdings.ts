@@ -140,5 +140,9 @@ export function blockHoldingValues(state: GlobalState): Map<GlobalBlock, { amoun
     const value = result.get(block);
     if (value) assertCents(value.amountCents, 'block.valueCents');
   }
+  // An unassigned stock-picking block is uninvested; its reserve is accounted separately.
+  if (!result.has('STOCK') && !state.instruments.some(instrument => instrument.kind === 'STOCK' && instrument.asset.startsWith('STOCK:'))) {
+    result.set('STOCK', { amountCents: 0, effectiveAt: null });
+  }
   return result;
 }
